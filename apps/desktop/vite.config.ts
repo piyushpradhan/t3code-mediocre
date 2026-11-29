@@ -49,6 +49,28 @@ const pageWorldFunction = (): Rolldown.Plugin => ({
   },
 });
 
+const VOICE_BEAM_SCRIPT_MODULE = /[\\/]src[\\/]ipc[\\/]methods[\\/]voiceBeamScript\.ts$/;
+
+/** The floating voice panels are data: pages, so their visualizer ships as one self-contained script. */
+const voiceBeamScript = (): Rolldown.Plugin => ({
+  name: "t3code:voice-beam-script",
+  async load(id) {
+    if (!VOICE_BEAM_SCRIPT_MODULE.test(id)) return null;
+    const bundle = await Rolldown.rolldown({
+      input: id.replace(/voiceBeamScript\.ts$/, "voiceBeamPanel.ts"),
+      platform: "browser",
+      transform: { define: { "process.env.NODE_ENV": JSON.stringify("production") } },
+    });
+    try {
+      const { output } = await bundle.generate({ format: "iife", minify: true });
+      for (const file of await bundle.watchFiles) this.addWatchFile(file);
+      return `export const VOICE_BEAM_SCRIPT = ${JSON.stringify(output[0].code)};\n`;
+    } finally {
+      await bundle.close();
+    }
+  },
+});
+
 export default defineConfig({
   run: {
     tasks: {
@@ -97,6 +119,7 @@ export default defineConfig({
       define: publicConfigDefine,
       outputOptions: { codeSplitting: false },
       entry: ["src/main.ts"],
+      plugins: [voiceBeamScript()],
       clean: true,
       deps: {
         alwaysBundle: (id) => !id.startsWith("node:") && !isMainProcessExternal(id),

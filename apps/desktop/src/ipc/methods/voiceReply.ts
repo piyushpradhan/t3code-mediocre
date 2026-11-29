@@ -18,10 +18,12 @@ import {
   VOICE_RECORDING_STOP_CHANNEL,
   VOICE_REPLY_SHORTCUT_CHANNEL,
 } from "../channels.ts";
+import { VOICE_BEAM_SCRIPT } from "./voiceBeamScript.ts";
 import { VOICE_REPLY_FACE_SVG } from "./voiceReplyFace.ts";
 
 const WIDTH = 252;
 const HEIGHT = 52;
+const REPLY_HEIGHT = 64;
 const RECORDING_WIDTH = 300;
 const MARGIN = 16;
 // Rarely bound by other apps, so registering them system-wide steals nothing common.
@@ -35,48 +37,46 @@ const TRAY_ICON = [
 const RECORDING_HTML = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none}
-#pill{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;border-radius:999px;background:#18181b;-webkit-app-region:drag}
+#pill{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 8px 0 16px;border-radius:999px;background:#18181b;isolation:isolate;-webkit-app-region:drag}
 #dot{flex:none;width:8px;height:8px;border-radius:999px;background:#ef4444}
 #pill[data-sending] #dot{background:rgba(255,255,255,.4)}
 #copy{flex:1;min-width:0;line-height:15px}
 #title,#project{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #title{color:#fff;font-size:12px;font-weight:600}
 #project{color:rgba(255,255,255,.55);font-size:11px}
-canvas{flex:none;width:48px;height:24px}
+#beam{flex:none;width:64px;align-self:stretch;position:relative}
+#field{position:absolute;inset:4px calc(-10px - 8%);z-index:-1}
 button{-webkit-app-region:no-drag;flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:999px;background:rgba(255,255,255,.12);cursor:pointer}
 button:hover{background:rgba(255,255,255,.2)}
 button span{width:11px;height:11px;border-radius:2px;background:#fff}
 </style>
-<div id="pill"><span id="dot"></span><div id="copy"><div id="title"></div><div id="project"></div></div><canvas id="bars" aria-hidden="true"></canvas><button id="stop" title="Finish" aria-label="Finish"><span></span></button></div>
+<div id="pill"><span id="dot"></span><div id="copy"><div id="title"></div><div id="project"></div></div><div id="beam" aria-hidden="true"><div id="field"></div></div><button id="stop" title="Finish" aria-label="Finish"><span></span></button></div>
 <script>
 document.getElementById("stop").onclick=()=>window.close();
-const canvas=document.getElementById("bars"),g=canvas.getContext("2d"),ratio=devicePixelRatio,levels=new Array(8).fill(0);
-canvas.width=canvas.clientWidth*ratio;canvas.height=canvas.clientHeight*ratio;g.fillStyle="#fff";
-const bar=(canvas.width-3*ratio*7)/8;
+let level=0;
 window.describe=(title,project)=>{document.getElementById("title").textContent=title;document.getElementById("project").textContent=project};
-window.update=(level,sending)=>{
+window.update=(next,sending)=>{
   document.getElementById("pill").toggleAttribute("data-sending",sending);
-  levels.shift();levels.push(sending?0:level);
-  g.clearRect(0,0,canvas.width,canvas.height);
-  levels.forEach((value,i)=>{const h=Math.max(bar,Math.min(1,value)*canvas.height);g.beginPath();g.roundRect(i*(bar+3*ratio),(canvas.height-h)/2,bar,h,bar/2);g.fill()});
+  level=sending?0:next;
 };
-window.update(0,false);
+window.mountBeam=()=>window.mountVoiceBeam(document.getElementById("field"),()=>level);
 </script>`;
 
 // The panel plays the audio itself, so its visualizer reads the real signal without streaming levels over IPC.
 const OVERLAY_HTML = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;user-select:none}
-#pill{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:999px;background:#18181b;-webkit-app-region:drag}
-#face{flex:none;width:36px;height:36px;overflow:hidden;border-radius:999px;background:#fff}
+#pill{position:absolute;inset:0;display:flex;align-items:center;gap:10px;padding:0 14px 0 6px;border-radius:999px;background:#18181b;isolation:isolate;-webkit-app-region:drag}
+#face{flex:none;width:52px;height:52px;overflow:hidden;border-radius:999px;background:#fff}
 #face>*{display:block;width:100%;height:100%;object-fit:cover}
 #face:has(img){background:transparent}
-canvas{flex:1;min-width:0;height:28px}
+#beam{flex:1;min-width:0;align-self:stretch;position:relative}
+#field{position:absolute;inset:6px calc(-10px - 8%);z-index:-1}
 button{-webkit-app-region:no-drag;flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:999px;background:rgba(255,255,255,.12);cursor:pointer}
 button:hover{background:rgba(255,255,255,.2)}
 button span{width:11px;height:11px;border-radius:2px;background:#fff}
 </style>
-<div id="pill"><div id="face" aria-hidden="true">${VOICE_REPLY_FACE_SVG}</div><canvas id="bars" aria-hidden="true"></canvas><button id="stop" title="Stop reading" aria-label="Stop reading"><span></span></button></div>
+<div id="pill"><div id="face" aria-hidden="true">${VOICE_REPLY_FACE_SVG}</div><div id="beam" aria-hidden="true"><div id="field"></div></div><button id="stop" title="Stop reading" aria-label="Stop reading"><span></span></button></div>
 <script>
 const stop=()=>window.close();
 document.getElementById("stop").onclick=stop;
@@ -93,20 +93,14 @@ window.play=async (base64,avatar)=>{
   analyser.connect(audio.destination);
   source.onended=stop;
   source.start();
-  const canvas=document.getElementById("bars"),g=canvas.getContext("2d"),ratio=devicePixelRatio;
-  canvas.width=canvas.clientWidth*ratio;canvas.height=canvas.clientHeight*ratio;
-  const data=new Uint8Array(analyser.frequencyBinCount),count=24,gap=3*ratio,bar=(canvas.width-gap*(count-1))/count;
+  const data=new Uint8Array(analyser.frequencyBinCount);
   const mouth=document.getElementById("mouth"),jaw=document.getElementById("jaw");
-  g.fillStyle="#fff";
+  let level=0;
+  window.mountVoiceBeam(document.getElementById("field"),()=>level);
   const draw=()=>{
     analyser.getByteFrequencyData(data);
-    const level=(data[1]+data[2]+data[3]+data[4])/1020;
+    level=(data[1]+data[2]+data[3]+data[4])/1020;
     if(mouth){mouth.setAttribute("ry",level*9);jaw.setAttribute("transform","translate(0 "+level*12+")")}
-    g.clearRect(0,0,canvas.width,canvas.height);
-    for(let i=0;i<count;i++){
-      const h=Math.max(bar,(data[1+Math.round(Math.abs(i-(count-1)/2))]/255)*canvas.height);
-      g.beginPath();g.roundRect(i*(bar+gap),(canvas.height-h)/2,bar,h,bar/2);g.fill();
-    }
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
@@ -135,15 +129,15 @@ function closeRecording() {
   if (window && !window.isDestroyed()) window.destroy();
 }
 
-function createPanel(width: number, platform: NodeJS.Platform, title: string) {
+function createPanel(width: number, height: number, platform: NodeJS.Platform, title: string) {
   const area = Electron.screen.getDisplayNearestPoint(
     Electron.screen.getCursorScreenPoint(),
   ).workArea;
   const window = new Electron.BrowserWindow({
     x: area.x + area.width - width - MARGIN,
-    y: area.y + area.height - HEIGHT - MARGIN,
+    y: area.y + area.height - height - MARGIN,
     width,
-    height: HEIGHT,
+    height,
     alwaysOnTop: true,
     backgroundColor: "#00000000",
     focusable: false,
@@ -185,7 +179,7 @@ async function openRecording(
   platform: NodeJS.Platform,
 ) {
   closeRecording();
-  const window = createPanel(RECORDING_WIDTH, platform, "T3 Code Voice Recording");
+  const window = createPanel(RECORDING_WIDTH, HEIGHT, platform, "T3 Code Voice Recording");
   recording = window;
   // Closed by its own Finish button rather than by the renderer, so tell the renderer to stop.
   window.on("closed", () => {
@@ -195,8 +189,9 @@ async function openRecording(
   });
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(RECORDING_HTML)}`);
   if (window.isDestroyed()) return;
+  await window.webContents.executeJavaScript(VOICE_BEAM_SCRIPT);
   await window.webContents.executeJavaScript(
-    `describe(${JSON.stringify(title)},${JSON.stringify(project)})`,
+    `describe(${JSON.stringify(title)},${JSON.stringify(project)});mountBeam()`,
   );
   if (!window.isDestroyed()) window.showInactive();
 }
@@ -207,13 +202,14 @@ async function openOverlay(
   avatar: typeof VoiceReplyAvatar.Type = null,
 ) {
   closeOverlay();
-  const window = createPanel(WIDTH, platform, "T3 Code Voice Reply");
+  const window = createPanel(WIDTH, REPLY_HEIGHT, platform, "T3 Code Voice Reply");
   overlay = window;
   window.on("closed", () => {
     if (overlay === window) overlay = undefined;
   });
   await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(OVERLAY_HTML)}`);
   if (window.isDestroyed()) return;
+  await window.webContents.executeJavaScript(VOICE_BEAM_SCRIPT);
   await window.webContents.executeJavaScript(
     `play(${JSON.stringify(Buffer.from(audio).toString("base64"))},${JSON.stringify(avatar)})`,
   );

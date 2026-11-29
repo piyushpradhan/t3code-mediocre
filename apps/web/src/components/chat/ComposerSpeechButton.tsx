@@ -59,6 +59,7 @@ function formatElapsed(seconds: number) {
 
 function RecordingStatus(props: {
   level: number;
+  themeColors?: boolean | undefined;
   preparing: boolean;
   recordingStartedAt?: number | null | undefined;
   recordingLimitSeconds?: number | undefined;
@@ -94,8 +95,11 @@ function RecordingStatus(props: {
           ? ` / ${formatElapsed(props.recordingLimitSeconds)}`
           : ""}
       </span>
-      <div className="me-1.5 flex w-16 min-w-0 shrink grow">
-        <VoiceWaveform level={props.level} />
+      <div className="relative me-1.5 w-16 min-w-0 shrink grow self-stretch">
+        {/* Reaches past the gaps so its faded edges sit under the timer and the finish button. */}
+        <div className="absolute inset-y-0 start-[calc(-0.5rem-8%)] end-[calc(-0.75rem-8%)] -z-10 flex">
+          <VoiceWaveform level={props.level} themeColors={props.themeColors} />
+        </div>
       </div>
     </>
   );
@@ -161,6 +165,8 @@ export function ComposerSpeechRecordingPill(props: {
   recordingLimitSeconds?: number | undefined;
   /** Compact matches the `xs` buttons beside text-field editors. */
   size?: "default" | "compact";
+  /** Tints the visualizer with the theme's colors instead of the default palette. */
+  themeColors?: boolean;
   onStart(): void;
   disabled?: boolean;
   onStop(): void;
@@ -209,7 +215,8 @@ export function ComposerSpeechRecordingPill(props: {
       </ShortcutTooltip>
       <div
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2 overflow-hidden",
+          "flex min-w-0 flex-1 items-center gap-2 self-stretch",
+          !showRecordingLayout && "overflow-hidden",
           !trailing && "pe-2.5",
         )}
         role="status"
@@ -224,6 +231,7 @@ export function ComposerSpeechRecordingPill(props: {
               level={starting ? 0 : props.level}
               recordingStartedAt={props.recordingStartedAt}
               recordingLimitSeconds={props.recordingLimitSeconds}
+              themeColors={props.themeColors}
             />
           </>
         ) : (

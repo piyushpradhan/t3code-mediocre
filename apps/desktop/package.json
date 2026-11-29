@@ -36,13 +36,18 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "acorn": "8.16.0",
     "cross-env": "^10.1.0",
     "electron-builder": "26.16.1",
     "gt": "2.27.0",
     "jsdom": "^30.0.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "tailwindcss": "^4.0.0",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "voice-glow": "0.5.0"
   },
   "productName": "T3 Code (Beta)"
 }

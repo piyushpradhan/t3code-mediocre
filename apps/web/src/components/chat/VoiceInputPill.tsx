@@ -1,45 +1,58 @@
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
+import { VoiceBeam } from "voice-glow";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { useRenderedAppearance } from "~/hooks/useTheme";
 import { cn } from "~/lib/utils";
 
-const WAVEFORM_BAR_COUNT = 24;
-const WAVEFORM_BAR_IDS = Array.from({ length: WAVEFORM_BAR_COUNT }, (_, index) => String(index));
-const WAVEFORM_REST_SCALE = 0.2;
+// Fades the clipped edges so the pixels dissolve into the pill instead of ending on a hard line.
+const BEAM_EDGE_FADE = {
+  maskImage:
+    "linear-gradient(to bottom, transparent, #000 35%, #000 70%, transparent), linear-gradient(to right, transparent, #000 18%, #000 82%, transparent)",
+  maskComposite: "intersect",
+} as const;
 
-export const VoiceWaveform = memo(function VoiceWaveform(props: { level: number }) {
+const THEME_BEAM_VARIABLES = ["--primary", "--ring", "--info", "--primary"];
+
+/** The beam paints on a canvas, which needs concrete colors rather than the theme's CSS variables. */
+function readThemeBeamColors(): string[] {
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!context) return [];
+  const style = getComputedStyle(document.documentElement);
+  return THEME_BEAM_VARIABLES.map((variable) => {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = style.getPropertyValue(variable).trim() || "#808080";
+    context.fillRect(0, 0, 1, 1);
+    const [r = 128, g = 128, b = 128] = context.getImageData(0, 0, 1, 1).data;
+    return `rgb(${r}, ${g}, ${b})`;
+  });
+}
+
+export const VoiceWaveform = memo(function VoiceWaveform(props: {
+  level: number;
+  themeColors?: boolean | undefined;
+}) {
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const barsRef = useRef<Array<HTMLSpanElement | null>>([]);
-  const levelsRef = useRef(Array<number>(WAVEFORM_BAR_COUNT).fill(0));
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates native waveform bar styles when microphone levels arrive
-  useEffect(() => {
-    const levels = levelsRef.current;
-    levels.copyWithin(0, 1);
-    levels[levels.length - 1] = props.level;
-    barsRef.current.forEach((bar, index) => {
-      if (!bar) return;
-      const level = levels[index] ?? 0;
-      bar.style.opacity = String(0.3 + level * 0.55);
-      bar.style.transform = `scaleY(${prefersReducedMotion ? 0.4 : Math.max(WAVEFORM_REST_SCALE, level)})`;
-    });
-  }, [prefersReducedMotion, props.level]);
-
+  // Read once per recording; the theme rarely changes mid-dictation.
+  const [colors] = useState(() => (props.themeColors ? readThemeBeamColors() : undefined));
   return (
-    <div
+    <VoiceBeam
       aria-hidden
-      className="flex h-4 min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden"
+      look="dither"
+      type="pill"
+      theme={useRenderedAppearance()}
+      level={props.level}
+      paused={prefersReducedMotion}
+      strokeOpacity={0}
+      borderRadius={0}
+      scale={0.9}
+      reach={2}
+      rangeWidth={1}
+      {...(colors ? { colors, staticColors: true } : {})}
+      className="min-h-4 min-w-0 flex-1 self-stretch"
+      style={BEAM_EDGE_FADE}
     >
-      {WAVEFORM_BAR_IDS.map((id, index) => (
-        <span
-          key={id}
-          ref={(bar) => {
-            barsRef.current[index] = bar;
-          }}
-          className="h-full w-0.5 shrink-0 origin-center rounded-full bg-foreground opacity-35 transition-[transform,opacity] duration-100 ease-out motion-reduce:transition-none"
-          style={{ transform: `scaleY(${prefersReducedMotion ? 0.4 : WAVEFORM_REST_SCALE})` }}
-        />
-      ))}
-    </div>
+      <div className="size-full" />
+    </VoiceBeam>
   );
 });
 
@@ -60,7 +73,7 @@ export function VoiceInputPill({
     <div
       data-slot="voice-input-pill"
       className={cn(
-        "flex min-w-0 items-center gap-1.5 ring-1 ring-inset",
+        "isolate flex min-w-0 items-center gap-1.5 ring-1 ring-inset",
         size === "compact"
           ? // Phones give the capsule its own row so the field's buttons stay together below it.
             "h-7 rounded-md max-sm:order-first max-sm:basis-full sm:h-6"
