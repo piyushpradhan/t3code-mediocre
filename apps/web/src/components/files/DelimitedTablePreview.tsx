@@ -1,5 +1,6 @@
 /* oxlint-disable react/no-array-index-key -- Table rows and columns have stable positions and may contain identical values. */
 import { lazy, Suspense } from "react";
+import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -14,6 +15,7 @@ const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 export function DelimitedTablePreview(props: {
   readonly name: string;
   readonly text: string;
+  readonly truncated: boolean;
   readonly delimiter: "," | "\t";
   readonly environmentId?: EnvironmentId;
   readonly cwd?: string;
@@ -72,13 +74,16 @@ function TableView(props: {
   readonly truncated: boolean;
   readonly px0?: boolean;
 }) {
+  const gt = useGT();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {props.truncated ? (
         <FileSurfaceNotice>
           {props.px0
-            ? "Table preview is limited to 1,000 rows or 1 MB. Switch to source for the rest."
-            : "Table limited to the first 100 rows and 30 columns. Switch to source for the rest."}
+            ? gt("Table preview is limited to 1,000 rows or 1 MB. Switch to source for the rest.")
+            : gt(
+                "Table limited to the first 100 rows and 30 columns. Switch to source for the rest.",
+              )}
         </FileSurfaceNotice>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto">
@@ -92,7 +97,7 @@ function TableView(props: {
                 <th
                   scope="col"
                   className="sticky left-0 border-b border-border bg-muted/60 px-2 text-right font-mono text-muted-foreground tabular-nums"
-                  aria-label="Line number"
+                  aria-label={gt("Line number")}
                 >
                   {props.headerLine ?? ""}
                 </th>
