@@ -252,6 +252,7 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.px0Diff]: AuthFilesystemReadScope,
   [WS_METHODS.px0Gutter]: AuthFilesystemReadScope,
   [WS_METHODS.subscribePreviewEvents]: AuthOrchestrationReadScope,
+  [WS_METHODS.subscribeHtmlPreviewTheme]: AuthOrchestrationReadScope,
   [WS_METHODS.subscribeDiscoveredLocalServers]: AuthOrchestrationReadScope,
   [WS_METHODS.deviceConfigure]: AuthSettingsWriteScope,
   [WS_METHODS.deviceTestHost]: AuthSettingsWriteScope,
