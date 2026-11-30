@@ -131,7 +131,8 @@ import Migration0117 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0118 from "./Migrations/118_WorkflowPools.ts";
 import Migration0119 from "./Migrations/119_WorkflowRunSubject.ts";
 import Migration0120 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
-import Migration0121 from "./Migrations/121_ProjectionProjectsProductMembers.ts";
+import Migration0121 from "./Migrations/121_AgentFeedbackErrorCode.ts";
+import Migration0122 from "./Migrations/122_ProjectionProjectsProductMembers.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -255,7 +256,8 @@ const migrationEntries = [
   [118, "WorkflowPools", Migration0118],
   [119, "WorkflowRunSubject", Migration0119],
   [120, "PeerLinkReachabilityErrors", Migration0120],
-  [121, "ProjectionProjectsProductMembers", Migration0121],
+  [121, "AgentFeedbackErrorCode", Migration0121],
+  [122, "ProjectionProjectsProductMembers", Migration0122],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -346,7 +348,7 @@ const releaseForkMigrationIds = Effect.fn("releaseForkMigrationIds")(function* (
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
     `;
   if (tables.length === 0) return;
-  const staleWhere = sql`(migration_id = 55 AND name = 'ProjectionThreadNote') OR (migration_id IN (86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120) AND name = 'ProjectionProjectsProductMembers')`;
+  const staleWhere = sql`(migration_id = 55 AND name = 'ProjectionThreadNote') OR (migration_id IN (86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121) AND name = 'ProjectionProjectsProductMembers')`;
   // CLI startup may run read-only, so only write when a stale fork row exists.
   const stale = yield* sql`SELECT 1 FROM effect_sql_migrations WHERE ${staleWhere} LIMIT 1`;
   if (stale.length === 0) return;
