@@ -122,15 +122,16 @@ it.effect("speaks a run's last reply through the configured server only", () => 
       "Bearer chosen",
     );
     generateTranscriptionPostProcessing.mockReturnValueOnce(
-      Effect.succeed({ transcription: "word ".repeat(150) }),
+      Effect.succeed({ transcription: "Eight words make one sentence in this test. ".repeat(15) }),
     );
     yield* speak();
     const brief = JSON.parse(
       new TextDecoder().decode(upstream.mock.calls[3]![1]?.body as Uint8Array),
     ).input;
-    expect(brief.trim().split(/\s+/u)).toHaveLength(100);
+    expect(brief.trim().split(/\s+/u)).toHaveLength(96);
+    expect(brief.trim().endsWith(".")).toBe(true);
     generateTranscriptionPostProcessing.mockReturnValueOnce(
-      Effect.succeed({ transcription: "VERBOSE\n" + "word ".repeat(150) }),
+      Effect.succeed({ transcription: "word ".repeat(150) }),
     );
     getThreadRecords.mockReturnValueOnce(
       Effect.succeed({
@@ -144,8 +145,7 @@ it.effect("speaks a run's last reply through the configured server only", () => 
     const verbose = JSON.parse(
       new TextDecoder().decode(upstream.mock.calls[4]![1]?.body as Uint8Array),
     ).input;
-    expect(verbose).not.toContain("VERBOSE");
-    expect(verbose.trim().split(/\s+/u)).toHaveLength(150);
+    expect(verbose.trim().split(/\s+/u)).toHaveLength(100);
     getProviders.mockReturnValueOnce(Effect.succeed([]));
     yield* speak();
     expect(

@@ -35,7 +35,7 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 
 ## Hear replies
 
-Turn on **Settings → Voice → Spoken replies → Read replies aloud** to have this device play the reply when the open thread finishes a run. Long replies are summarized by a low-cost provider model (up to 100 words unless you ask for detail; code, tables, and link addresses are skipped). On desktop, replies play in a floating panel with a visualizer; in a browser, a notice shows. Starting dictation or **Stop** ends playback.
+Turn on **Settings → Voice → Spoken replies → Read replies aloud** to have this device play the reply when the open thread finishes a run. Long replies are summarized by a low-cost provider model into a short spoken answer of at most 100 words (code, tables, and link addresses are skipped). On desktop, replies play in a floating panel with a visualizer; in a browser, a notice shows. Starting dictation or **Stop** ends playback.
 
 - **Voice avatar**: Replace the desktop panel's face with a PNG, JPEG, or WebP under 5 MB (saved on this device).
 - **Speech server**: Set per environment. Any OpenAI-compatible speech API works, such as a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) or Piper server (`http://localhost:8880/v1`) or a hosted one; enter model, voice, and optional API key, then **Test voice**. A hosted server sees what your agents write.

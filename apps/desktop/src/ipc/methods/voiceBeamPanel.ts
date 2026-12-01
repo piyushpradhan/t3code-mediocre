@@ -8,6 +8,9 @@ declare global {
   }
 }
 
+// Speech sits near the top of the input level, so a curve and a ceiling keep its rise and fall visible.
+const beamLevel = (level: number) => 0.5 * Math.min(1, Math.max(0, level)) ** 1.5;
+
 window.mountVoiceBeam = (host, level) => {
   createRoot(host).render(
     createElement(VoiceBeam, {
@@ -15,10 +18,10 @@ window.mountVoiceBeam = (host, level) => {
       look: "dither",
       type: "pill",
       theme: "dark",
-      level,
+      level: () => beamLevel(level()),
       strokeOpacity: 0,
       scale: 0.9,
-      reach: 2,
+      reach: 1.3,
       rangeWidth: 1,
       style: {
         width: "100%",

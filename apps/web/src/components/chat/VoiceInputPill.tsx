@@ -11,6 +11,9 @@ const BEAM_EDGE_FADE = {
   maskComposite: "intersect",
 } as const;
 
+// Speech sits near the top of the input level, so a curve and a ceiling keep its rise and fall visible.
+const beamLevel = (level: number) => 0.5 * Math.min(1, Math.max(0, level)) ** 1.5;
+
 const THEME_BEAM_VARIABLES = ["--primary", "--ring", "--info", "--primary"];
 
 /** The beam paints on a canvas, which needs concrete colors rather than the theme's CSS variables. */
@@ -40,12 +43,12 @@ export const VoiceWaveform = memo(function VoiceWaveform(props: {
       look="dither"
       type="pill"
       theme={useRenderedAppearance()}
-      level={props.level}
+      level={beamLevel(props.level)}
       paused={prefersReducedMotion}
       strokeOpacity={0}
       borderRadius={0}
       scale={0.9}
-      reach={2}
+      reach={1.3}
       rangeWidth={1}
       {...(colors ? { colors, staticColors: true } : {})}
       className="min-h-4 min-w-0 flex-1 self-stretch"
