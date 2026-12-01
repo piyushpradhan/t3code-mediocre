@@ -242,6 +242,7 @@ describe("runMigrations", () => {
 
   it.effect.each([
     86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
+    122,
   ])("upgrades a fork database that recorded products as migration %i", (forkId) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
