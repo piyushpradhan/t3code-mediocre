@@ -30,18 +30,18 @@ export function BackgroundSettings() {
   }
 
   return (
-    <SettingsSection id="appearance-background" title={gt("Background image")}>
+    <SettingsSection id="appearance-background" title={gt`Background image`}>
       <SettingsRow
         {...searchableSetting("background-image")}
         devicePreference
-        description={gt("Choose a picture for the blurred interface. Saved only on this device.")}
+        description={gt`Choose a picture for the blurred interface. Saved only on this device.`}
         control={
           <div className="flex items-center gap-2">
             <input
               ref={input}
               type="file"
               accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
-              aria-label={gt("Background image")}
+              aria-label={gt`Background image`}
               className="hidden"
               disabled={busy}
               onChange={async (event) => {
@@ -63,11 +63,11 @@ export function BackgroundSettings() {
               aria-busy={busy}
               onClick={() => input.current?.click()}
             >
-              {gt("Choose image")}
+              {gt`Choose image`}
             </Button>
             {background ? (
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => save(null)}>
-                {gt("Remove")}
+                {gt`Remove`}
               </Button>
             ) : null}
           </div>
@@ -77,7 +77,7 @@ export function BackgroundSettings() {
         <div className="px-4 pb-3">
           <img
             src={background.dataUrl}
-            alt={gt("Background image")}
+            alt={gt`Background image`}
             className="h-28 w-full rounded-lg object-cover"
           />
         </div>
@@ -85,10 +85,10 @@ export function BackgroundSettings() {
       <SettingsRow
         {...searchableSetting("background-image-colors")}
         devicePreference
-        description={gt("Tint the interface using colors from your picture.")}
+        description={gt`Tint the interface using colors from your picture.`}
         control={
           <Switch
-            aria-label={gt("Use colors from image")}
+            aria-label={gt`Use colors from image`}
             checked={background?.useColors ?? false}
             disabled={!background || busy}
             onCheckedChange={(useColors) => background && save({ ...background, useColors })}
@@ -97,9 +97,7 @@ export function BackgroundSettings() {
       />
       {error ? (
         <Alert variant="error">
-          {gt(
-            "Could not save the background. Try a PNG, JPEG, WebP, AVIF, or GIF under 20 MB, or free device storage.",
-          )}
+          {gt`Could not save the background. Try a PNG, JPEG, WebP, AVIF, or GIF under 20 MB, or free device storage.`}
         </Alert>
       ) : null}
     </SettingsSection>

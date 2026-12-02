@@ -80,10 +80,8 @@ function TableView(props: {
       {props.truncated ? (
         <FileSurfaceNotice>
           {props.px0
-            ? gt("Table preview is limited to 1,000 rows or 1 MB. Switch to source for the rest.")
-            : gt(
-                "Table limited to the first 100 rows and 30 columns. Switch to source for the rest.",
-              )}
+            ? gt`Table preview is limited to 1,000 rows or 1 MB. Switch to source for the rest.`
+            : gt`Table limited to the first 100 rows and 30 columns. Switch to source for the rest.`}
         </FileSurfaceNotice>
       ) : null}
       <div className="min-h-0 flex-1 overflow-auto">
@@ -97,7 +95,7 @@ function TableView(props: {
                 <th
                   scope="col"
                   className="sticky left-0 border-b border-border bg-muted/60 px-2 text-right font-mono text-muted-foreground tabular-nums"
-                  aria-label={gt("Line number")}
+                  aria-label={gt`Line number`}
                 >
                   {props.headerLine ?? ""}
                 </th>

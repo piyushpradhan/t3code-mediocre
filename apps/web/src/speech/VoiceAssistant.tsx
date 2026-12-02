@@ -134,10 +134,10 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
       (entry) => entry.environmentId === reply.environmentId && entry.id === shell?.projectId,
     );
     return {
-      title: gt("Replying to {thread}", { thread: shell?.title ?? gt("this thread") }),
+      title: gt`Replying to ${{ thread: shell?.title ?? gt`this thread` }}`,
       project:
         !project || isScratchProject(project, scratchWorkspaceRootFor(reply.environmentId))
-          ? gt("No project")
+          ? gt`No project`
           : project.title,
     };
   };
@@ -169,9 +169,7 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
   }, [finishFromPanel, pressOutside]);
   const panelOpen = floating && recordingActive;
   const describePanel = useStableCallback(() =>
-    replyTo
-      ? describeReply(replyTo)
-      : { title: gt("New voice request"), project: gt("No project") },
+    replyTo ? describeReply(replyTo) : { title: gt`New voice request`, project: gt`No project` },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- shows the desktop's floating recording panel while a recording runs outside the app
   useEffect(() => {
@@ -207,7 +205,7 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
         <div
           className="fixed right-4 bottom-4 z-50 flex w-[min(28rem,calc(100vw-2rem))] flex-col gap-2 rounded-xl border bg-background p-3 shadow-lg"
           role="region"
-          aria-label={gt("Voice assistant")}
+          aria-label={gt`Voice assistant`}
         >
           {replyTo ? (
             <div className="min-w-0">
@@ -218,7 +216,7 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
             </div>
           ) : (
             <span className="text-sm font-medium">
-              {opening ? gt("Sending…") : gt("Voice assistant · No project")}
+              {opening ? gt`Sending…` : gt`Voice assistant · No project`}
             </span>
           )}
           {speech.preview ? (

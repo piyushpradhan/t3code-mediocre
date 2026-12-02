@@ -66,7 +66,7 @@ export async function speak(
     title: m(msg("Reading reply aloud")),
     timeout: 0,
     actionProps: {
-      children: m(msg("Stop", { $context: "verb, stops audio playback" })),
+      children: m(msg({ context: "verb, stops audio playback" })`Stop`),
       onClick: stopSpeaking,
     },
     data: { hideCopyButton: true },
