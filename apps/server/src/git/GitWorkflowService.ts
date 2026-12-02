@@ -569,11 +569,10 @@ export const make = Effect.gen(function* () {
         );
       },
     ),
+    // A bare project has no work tree to resolve; the driver checks the worktree belongs to `cwd`.
     removeWorktree: Effect.fn("GitWorkflowService.removeWorktree")(function* (input) {
       if (yield* isProductFolder(input.path)) return yield* removeProductFolder(input);
-      return yield* ensureGitCommand("GitWorkflowService.removeWorktree", input.cwd).pipe(
-        Effect.andThen(git.removeWorktree(input)),
-      );
+      return yield* git.removeWorktree(input);
     }),
     pruneWorktrees: Effect.fn("GitWorkflowService.pruneWorktrees")(function (input) {
       return ensureGitCommand("GitWorkflowService.pruneWorktrees", input.cwd).pipe(
