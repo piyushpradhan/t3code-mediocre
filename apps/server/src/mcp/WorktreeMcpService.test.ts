@@ -314,6 +314,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
           createWorktree,
           removeWorktree,
           deleteLocalBranch,
+          resolvePublishedBranchRef: () => Effect.succeed(null),
           ...options.git,
         } satisfies Partial<GitWorkflowService.GitWorkflowService["Service"]>),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
@@ -756,13 +757,16 @@ describe("t3_product_worktree", () => {
 
       const result = yield* runProductWorktree(harness, memberRoot);
       expect(result).toEqual({ worktreePath: entry, branch: "feature/product", created: true });
-      expect(harness.createWorktree).toHaveBeenCalledWith({
-        cwd: memberRoot,
-        refName: "refs/heads/dev",
-        newRefName: "feature/product",
-        baseRefName: "refs/heads/dev",
-        path: entry,
-      });
+      expect(harness.createWorktree).toHaveBeenCalledWith(
+        {
+          cwd: memberRoot,
+          refName: "refs/heads/dev",
+          newRefName: "feature/product",
+          baseRefName: "refs/heads/dev",
+          path: entry,
+        },
+        expect.anything(),
+      );
       expect(yield* Effect.exit(fs.readLink(entry))).toMatchObject({ _tag: "Failure" });
 
       yield* fs.makeDirectory(entry);
