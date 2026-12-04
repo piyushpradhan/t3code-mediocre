@@ -29,6 +29,7 @@ export {
   removeEnvironmentSpeechModel,
   selectEnvironmentSpeechModel,
   synthesizeEnvironmentSpeech,
+  unloadEnvironmentSpeechModel,
   transcribeEnvironmentPcm,
   updateEnvironmentSpeechAcceleration,
   updateEnvironmentSpeechModelUnloadTimeout,
