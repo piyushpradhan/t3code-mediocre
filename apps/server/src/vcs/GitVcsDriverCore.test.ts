@@ -7093,6 +7093,55 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("follows a remote that changed its default branch to one that still exists", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-origin-");
+        yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["branch", "-M", "main"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "origin", "main", "main:develop"]);
+        yield* git(cwd, ["remote", "set-head", "origin", "main"]);
+        yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
+        yield* git(cwd, ["fetch", "origin"]);
+
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "main");
+
+        yield* driver.fetchRemote({ cwd, remoteName: "origin" });
+
+        assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "develop");
+      }),
+    );
+
+    it.effect("background status fetch moves the default in listed refs", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-origin-");
+        yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["branch", "-M", "main"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "origin", "main", "main:develop", "main:feature"]);
+        yield* git(cwd, ["remote", "set-head", "origin", "main"]);
+        yield* git(cwd, ["checkout", "-b", "feature", "--track", "origin/feature"]);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const isDefault = (refs: ReadonlyArray<VcsRef>, name: string) =>
+          refs.find((ref) => ref.name === name)?.isDefault;
+        assert.isTrue(isDefault((yield* driver.listRefs({ cwd })).refs, "main"));
+
+        yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
+        yield* driver
+          .statusDetailsRemote(cwd)
+          .pipe(Effect.provideService(GitVcsDriver.AwaitStatusFetch, true));
+
+        const refs = (yield* driver.listRefs({ cwd })).refs;
+        assert.isFalse(isDefault(refs, "main"));
+        assert.isTrue(isDefault(refs, "origin/develop"));
+      }),
+    );
+
     it.effect.each(["checkout", "bare-backed worktree"] as const)(
       "uses the only remote's HEAD for default-branch detection without origin in a %s",
       (layout) =>
@@ -10618,6 +10667,50 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
 
           assert.equal(yield* git(cwd, ["rev-parse", "HEAD"]), head);
           assert.equal(yield* git(cwd, ["show", ":a.txt"]), "staged only");
+        }),
+    );
+
+    it.effect.each([
+      { name: "the repository root", project: "" },
+      { name: "a subdirectory", project: "nested" },
+    ])(
+      "keeps a file another process stages while a hook rejects a commit of $name",
+      ({ project }) =>
+        Effect.gen(function* () {
+          const root = yield* makeTmpDir();
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = path.join(root, project);
+          const selected = path.join(project, "selected");
+          yield* writeTextFile(root, "notes", "baseline\n");
+          yield* writeTextFile(root, selected, "baseline\n");
+          yield* initRepoWithCommit(root);
+          const driver = yield* GitVcsDriver.GitVcsDriver;
+          yield* writeTextFile(root, selected, "original staged content\n");
+          yield* git(root, ["add", "--", selected]);
+          yield* writeTextFile(root, selected, "working copy for attempted commit\n");
+          // Git releases the index lock before pre-commit, so a terminal can stage while it runs.
+          yield* writeTextFile(
+            root,
+            ".git/hooks/pre-commit",
+            [
+              "#!/bin/sh",
+              "unset GIT_INDEX_FILE",
+              "echo 'separately staged while checks ran' > notes",
+              "git add -- notes || exit 2",
+              "echo 'still editing' > notes",
+              "exit 1",
+              "",
+            ].join("\n"),
+          );
+          yield* fs.chmod(path.join(root, ".git/hooks/pre-commit"), 0o755);
+          const head = yield* git(root, ["rev-parse", "HEAD"]);
+
+          yield* driver.commit(cwd, "Rejected", "", { stage: {} }).pipe(Effect.flip);
+
+          assert.equal(yield* git(root, ["rev-parse", "HEAD"]), head);
+          assert.equal(yield* git(root, ["show", ":notes"]), "separately staged while checks ran");
+          assert.equal(yield* git(root, ["show", `:${selected}`]), "original staged content");
         }),
     );
 
