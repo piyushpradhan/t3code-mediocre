@@ -1,3 +1,4 @@
+import { ReadAloudPreference, ReadAloudSettings } from "./readAloud.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
   AuthOrchestrationOperateScope,
@@ -420,7 +421,7 @@ export const VoiceTranscriptionDestination = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("cloud"),
     environmentId: EnvironmentId,
-    provider: Schema.Literals(["openai", "xai"]),
+    provider: Schema.Literals(["openai", "xai", "elevenlabs"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("cloud"),
@@ -626,6 +627,7 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   /** This device reads the open thread's reply aloud when its run completes. */
   speakReplies: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  readAloud: ReadAloudPreference,
   speechLanguage: SpeechLanguage.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   speechTranslateToEnglish: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   speechCustomWords: SpeechCustomWords.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -1452,6 +1454,7 @@ export const CloudSpeechCredentials = Schema.Struct({
   openrouter: CloudSpeechCredential,
   /** The key for `speechSynthesis.baseUrl`; a local server usually needs none. */
   synthesis: CloudSpeechCredential,
+  elevenlabs: CloudSpeechCredential,
 });
 
 export const ServerSettings = Schema.Struct({
@@ -1494,7 +1497,7 @@ export const ServerSettings = Schema.Struct({
   enablePreviewTunnel: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   cloudSpeechCredentials: CloudSpeechCredentials.pipe(
     Schema.withDecodingDefault(
-      Effect.succeed({ openai: "", xai: "", openrouter: "", synthesis: "" }),
+      Effect.succeed({ openai: "", xai: "", openrouter: "", elevenlabs: "", synthesis: "" }),
     ),
   ),
   speechSynthesis: SpeechSynthesisSettings.pipe(
@@ -2226,6 +2229,7 @@ export const ServerSettingsPatch = Schema.Struct({
       xai: Schema.optionalKey(SettingsSecretValue),
       openrouter: Schema.optionalKey(SettingsSecretValue),
       synthesis: Schema.optionalKey(SettingsSecretValue),
+      elevenlabs: Schema.optionalKey(SettingsSecretValue),
     }),
   ),
   speechSynthesis: Schema.optionalKey(SpeechSynthesisSettingsPatch),
@@ -2530,6 +2534,7 @@ export const ClientSettingsPatch = Schema.Struct({
   voiceAssistantEnabled: Schema.optionalKey(Schema.Boolean),
   voiceAssistantMemoryInstructions: Schema.optionalKey(Schema.String),
   speakReplies: Schema.optionalKey(Schema.Boolean),
+  readAloud: Schema.optionalKey(ReadAloudSettings),
   speechLanguage: Schema.optionalKey(SpeechLanguage),
   speechTranslateToEnglish: Schema.optionalKey(Schema.Boolean),
   speechCustomWords: Schema.optionalKey(SpeechCustomWords),

@@ -3,7 +3,7 @@ import {
   type EnvironmentId,
   type ThreadId,
   type EnvironmentSpeechSynthesisRequest,
-  SpeechSynthesisError,
+  SpokenReplyError,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { msg } from "gt-react";
@@ -15,7 +15,7 @@ import { unlockedAudioContext } from "../threadNotifications";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 import { readVoiceReplyAvatar } from "./voiceReplyAvatar";
 
-const isSynthesisError = Schema.is(SpeechSynthesisError);
+const isSynthesisError = Schema.is(SpokenReplyError);
 let playing: AudioBufferSourceNode | undefined;
 let lastReply: { environmentId: EnvironmentId; threadId: ThreadId; at: number } | undefined;
 const REPLY_WINDOW_MS = 60_000;

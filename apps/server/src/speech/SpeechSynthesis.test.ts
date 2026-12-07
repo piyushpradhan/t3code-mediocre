@@ -64,7 +64,7 @@ it.effect("speaks a run's last reply through the configured server only", () => 
       service.speak(request).pipe(Effect.provideService(FetchHttpClient.Fetch, upstream));
     const failure = (request?: Parameters<typeof service.speak>[0]) =>
       Effect.flip(speak(request)).pipe(
-        Effect.map((error) => (error._tag === "SpeechSynthesisError" ? error.reason : error._tag)),
+        Effect.map((error) => (error._tag === "SpokenReplyError" ? error.reason : error._tag)),
       );
 
     expect(yield* failure()).toBe("not-configured");

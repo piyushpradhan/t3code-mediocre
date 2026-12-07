@@ -5,7 +5,7 @@ import {
   isProviderTextGenerationCapable,
   isSecretReference,
   type ServerSettingsError,
-  SpeechSynthesisError,
+  SpokenReplyError,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
@@ -26,8 +26,8 @@ import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { spokenReplyPrompt, spokenReplyText } from "./spokenReply.ts";
 
-type Reason = SpeechSynthesisError["reason"];
-const fail = (reason: Reason) => new SpeechSynthesisError({ reason });
+type Reason = SpokenReplyError["reason"];
+const fail = (reason: Reason) => new SpokenReplyError({ reason });
 const RUN_BRIEF_MAX_CHARS = 240;
 
 export class SpeechSynthesis extends Context.Service<
@@ -38,7 +38,7 @@ export class SpeechSynthesis extends Context.Service<
       request: typeof EnvironmentSpeechSynthesisRequest.Type,
     ) => Effect.Effect<
       Uint8Array,
-      SpeechSynthesisError | ServerSettingsError | Orchestrator.OrchestratorV2Error
+      SpokenReplyError | ServerSettingsError | Orchestrator.OrchestratorV2Error
     >;
   }
 >()("t3/speech/SpeechSynthesis") {}
