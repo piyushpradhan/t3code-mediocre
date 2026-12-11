@@ -10,7 +10,7 @@ import { useRouter } from "@tanstack/react-router";
 import { msg, useGT } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ComposerSpeechRecordingPill } from "~/components/chat/ComposerSpeechButton";
+import { ComposerSpeechRecordingPill } from "./VoiceAssistantRecordingPill";
 import { VoiceInputSetup } from "~/components/chat/VoiceInputSetup";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDraftStore";
