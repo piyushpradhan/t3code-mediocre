@@ -90,7 +90,7 @@ const make = Effect.gen(function* () {
   const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
   const setupScriptRunner = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
   const vcsStatusBroadcaster = yield* VcsStatusBroadcaster.VcsStatusBroadcaster;
-  const { recreate: createMemberWorktree } = yield* makeWorktreeRecovery;
+  const { recreate: createMemberWorktree } = yield* makeWorktreeRecovery();
   const taskFolders = yield* TaskFolders.TaskFolders;
   // The administrator's limit, fixed for the server's life as it is where turns start.
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
