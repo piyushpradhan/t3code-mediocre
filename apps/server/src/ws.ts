@@ -3049,51 +3049,54 @@ const layerCoreWsRpc = (
             Effect.andThen(
               startup
                 .enqueueCommand(
-                  threadLaunch.resolveClientWorkspaceStrategy(input).pipe(
-                    Effect.tap((workspaceStrategy) =>
-                      threadLaunch.checkWorktreeBase({
-                        commandId: input.commandId,
-                        projectId: input.projectId,
-                        workspaceStrategy,
-                      }),
-                    ),
-                    Effect.flatMap((workspaceStrategy) =>
-                      ThreadMessageIntake.launchThread({
-                        commandId: input.commandId,
-                        ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
-                        ...(input.reuseExistingThread === undefined
-                          ? {}
-                          : { reuseExistingThread: input.reuseExistingThread }),
-                        projectId: input.projectId,
-                        title: input.title,
-                        ...(input.generateTitle === undefined
-                          ? {}
-                          : { generateTitle: input.generateTitle }),
-                        modelSelection: input.modelSelection,
-                        runtimeMode: input.runtimeMode,
-                        interactionMode: input.interactionMode,
-                        workspaceStrategy,
-                        ...(input.group === undefined ? {} : { group: input.group }),
-                        ...(input.initialMessage === undefined
-                          ? {}
-                          : {
-                              initialMessage: {
-                                ...(input.initialMessage.messageId === undefined
-                                  ? {}
-                                  : { messageId: input.initialMessage.messageId }),
-                                text: input.initialMessage.text,
-                                attachments: input.initialMessage.attachments,
-                                ...(input.initialMessage.context === undefined
-                                  ? {}
-                                  : { context: input.initialMessage.context }),
-                              },
-                            }),
-                        createdBy: "user",
-                        creationSource: input.creationSource ?? "web",
-                      }),
-                    ),
-                    Effect.provide(intakeContext),
-                  ),
+                  Effect.gen(function* () {
+                    const projectCheckStartedAt =
+                      input.workspaceStrategy.type === "worktree" &&
+                      input.workspaceStrategy.baseRef === undefined
+                        ? DateTime.formatIso(yield* DateTime.now)
+                        : undefined;
+                    const workspaceStrategy =
+                      yield* threadLaunch.resolveClientWorkspaceStrategy(input);
+                    yield* threadLaunch.checkWorktreeBase({
+                      commandId: input.commandId,
+                      projectId: input.projectId,
+                      workspaceStrategy,
+                    });
+                    return yield* ThreadMessageIntake.launchThread({
+                      ...(projectCheckStartedAt && { projectCheckStartedAt }),
+                      commandId: input.commandId,
+                      ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+                      ...(input.reuseExistingThread === undefined
+                        ? {}
+                        : { reuseExistingThread: input.reuseExistingThread }),
+                      projectId: input.projectId,
+                      title: input.title,
+                      ...(input.generateTitle === undefined
+                        ? {}
+                        : { generateTitle: input.generateTitle }),
+                      modelSelection: input.modelSelection,
+                      runtimeMode: input.runtimeMode,
+                      interactionMode: input.interactionMode,
+                      workspaceStrategy,
+                      ...(input.group === undefined ? {} : { group: input.group }),
+                      ...(input.initialMessage === undefined
+                        ? {}
+                        : {
+                            initialMessage: {
+                              ...(input.initialMessage.messageId === undefined
+                                ? {}
+                                : { messageId: input.initialMessage.messageId }),
+                              text: input.initialMessage.text,
+                              attachments: input.initialMessage.attachments,
+                              ...(input.initialMessage.context === undefined
+                                ? {}
+                                : { context: input.initialMessage.context }),
+                            },
+                          }),
+                      createdBy: "user",
+                      creationSource: input.creationSource ?? "web",
+                    });
+                  }).pipe(Effect.provide(intakeContext)),
                 )
                 .pipe(
                   // A resumed launch is a retry of one already counted.
@@ -3151,6 +3154,13 @@ const layerCoreWsRpc = (
                         cause,
                       }),
                     ThreadLaunchBaseRefError: (cause) =>
+                      new OrchestrationV2ThreadLaunchError({
+                        commandId: input.commandId,
+                        projectId: input.projectId,
+                        message: cause.message,
+                        cause,
+                      }),
+                    ThreadLaunchBaseRefRequiredError: (cause) =>
                       new OrchestrationV2ThreadLaunchError({
                         commandId: input.commandId,
                         projectId: input.projectId,
@@ -4217,7 +4227,7 @@ const layerCoreWsRpc = (
         [WS_METHODS.vcsRefreshBranch]: (input) =>
           vcsStatusBroadcaster.refreshBranchStatus(input).pipe(Effect.asVoid),
         [WS_METHODS.subscribeVcsStatus]: (input) => vcsStatusBroadcaster.streamStatus(input),
-        [WS_METHODS.subscribeWorktreeSetup]: (input) => worktreeSetupTracker.stream(input.threadId),
+        [WS_METHODS.subscribeWorktreeSetup]: (input) => worktreeSetupTracker.stream(input),
         [WS_METHODS.worktreeSetupCancel]: (input) =>
           worktreeSetupTracker
             .cancel(input.threadId)
