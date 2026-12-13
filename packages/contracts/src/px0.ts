@@ -209,7 +209,7 @@ export class Px0Error extends Schema.TaggedError<Px0Error>()("Px0Error", {
   // Structured diagnostics stay optional while the request context and a
   // human-readable message are always present. Matching the filesystem error
   // convention, the constructor only decorates the stored message.
-  // @effect-diagnostics-next-line overriddenSchemaConstructor:off
+  // oxlint-disable-next-line effecttsgo/overridden-schema-constructor -- derives `message` from the other fields so callers do not pass it
   constructor(props: {
     readonly operation: string;
     readonly cwd?: string | undefined;

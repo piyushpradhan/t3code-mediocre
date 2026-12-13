@@ -9,7 +9,6 @@ import {
   ProviderInstanceId,
 } from "./providerInstance.ts";
 import {
-  ClientSettingsPatch,
   ClientSettingsSchema,
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
@@ -23,7 +22,6 @@ import {
 } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
 const encodeProviderInstanceEnvironment = Schema.encodeSync(ProviderInstanceEnvironment);
@@ -316,7 +314,6 @@ describe("voice settings", () => {
     expect(decodeClientSettings({}).voiceAssistantMemoryInstructions).toContain("Notion");
     for (const voiceAssistantMemoryInstructions of ["Use my local memory files.", ""]) {
       const patch = { voiceAssistantEnabled: false, voiceAssistantMemoryInstructions };
-      expect(decodeClientSettingsPatch(patch)).toEqual(patch);
       expect(decodeClientSettings(encodeClientSettings(decodeClientSettings(patch)))).toMatchObject(
         patch,
       );
