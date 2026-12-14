@@ -152,7 +152,8 @@ import Migration0133 from "./Migrations/133_StripStoredToolOutputImageBytes.ts";
 import Migration0134 from "./Migrations/134_RefreshLinkLabelSearchText.ts";
 import Migration0135 from "./Migrations/135_ScheduledTaskGateScript.ts";
 import Migration0136 from "./Migrations/136_DropUnusedNodeAndTurnItemIndexes.ts";
-import Migration0137 from "./Migrations/137_ProjectionProjectsProductMembers.ts";
+import Migration0137 from "./Migrations/137_EffectClaimIndex.ts";
+import Migration0138 from "./Migrations/138_ProjectionProjectsProductMembers.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -292,7 +293,8 @@ const migrationEntries = [
   [134, "RefreshLinkLabelSearchText", Migration0134],
   [135, "ScheduledTaskGateScript", Migration0135],
   [136, "DropUnusedNodeAndTurnItemIndexes", Migration0136],
-  [137, "ProjectionProjectsProductMembers", Migration0137],
+  [137, "EffectClaimIndex", Migration0137],
+  [138, "ProjectionProjectsProductMembers", Migration0138],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -400,7 +402,7 @@ const releaseForkMigrationIds = Effect.fn("releaseForkMigrationIds")(function* (
       SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
     `;
   if (tables.length === 0) return;
-  const staleWhere = sql`(migration_id = 55 AND name = 'ProjectionThreadNote') OR (migration_id IN (86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121, 122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136) AND name = 'ProjectionProjectsProductMembers')`;
+  const staleWhere = sql`(migration_id = 55 AND name = 'ProjectionThreadNote') OR (migration_id IN (86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121, 122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137) AND name = 'ProjectionProjectsProductMembers')`;
   // CLI startup may run read-only, so only write when a stale fork row exists.
   const stale = yield* sql`SELECT 1 FROM effect_sql_migrations WHERE ${staleWhere} LIMIT 1`;
   if (stale.length === 0) return;
