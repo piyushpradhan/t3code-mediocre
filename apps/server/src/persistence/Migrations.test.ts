@@ -88,9 +88,10 @@ describe("runMigrations", () => {
         v2Migrations,
       );
       assert.deepStrictEqual(
-        steps,
+        steps.map((step) => step && { current: step.current, total: step.total }),
         v2Migrations.map((_, index) => ({ current: index + 1, total: v2Migrations.length })),
       );
+      assert.isTrue(steps.some((step) => step?.long));
       assert.deepStrictEqual(loggedSteps, steps);
       assert.isNull(yield* Ref.get(current));
       assert.deepStrictEqual(
@@ -134,7 +135,7 @@ describe("runMigrations", () => {
 
   it.effect.each([
     86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
-    122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138,
+    122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142,
   ])("upgrades a fork database that recorded products as migration %i", (forkId) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

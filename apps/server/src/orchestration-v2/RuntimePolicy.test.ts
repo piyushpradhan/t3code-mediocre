@@ -1,6 +1,8 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  EventId,
   type ManagedPolicySummary,
   type ModelSelection,
   type OrchestrationV2AppThread,
@@ -10,6 +12,7 @@ import {
   type ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
+import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,15 +20,16 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
-import * as ServerSettings from "../serverSettings.ts";
+import * as ServerConfig from "../config.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
-import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
-import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
 
 const projectId = ProjectId.make("project:runtime-policy");
 const memberProjectId = ProjectId.make("project:runtime-policy-member");
@@ -94,19 +98,98 @@ const trackedWorkspace = {
   extraRoots: ["/elsewhere/docs"],
 };
 
-const layerWorkspaceFoldersTest = Layer.mock(WorkspaceFolders.WorkspaceFolders)({
-  forThread: (input) =>
-    Effect.succeed(input.worktreePath === null ? trackedWorkspace : noWorkspace),
-});
+const layerWorkspaceFoldersTest = Layer.succeed(
+  WorkspaceFolders.WorkspaceFolders,
+  WorkspaceFolders.WorkspaceFolders.of({
+    forThread: (input) =>
+      Effect.succeed(input.worktreePath === null ? trackedWorkspace : noWorkspace),
+    submodules: () => Effect.succeed([]),
+    list: () => Effect.succeed({ folders: [] }),
+    scan: () =>
+      Effect.succeed({
+        workspaceRoot: "/project-root",
+        isGitRepository: false,
+        codeWorkspaceFile: null,
+        folders: [],
+      }),
+  }),
+);
+
+type ProductFixture = { readonly folder: string; readonly memberRoot: string };
+
+function seededProjectStoreLayer(
+  trackedFolders: ReadonlyArray<{ readonly name: string; readonly path: string }> = [],
+  product?: ProductFixture,
+) {
+  const database = SqlitePersistence.layerMemory;
+  const store = ProjectStore.layer.pipe(Layer.provide(database));
+  return Layer.effect(
+    ProjectStore.ProjectStoreV2,
+    Effect.gen(function* () {
+      const projects = yield* ProjectStore.ProjectStoreV2;
+      if (product !== undefined) {
+        yield* projects.apply({
+          sequence: 0,
+          eventId: EventId.make("event:runtime-policy:member"),
+          type: "project.created",
+          aggregateKind: "project",
+          aggregateId: memberProjectId,
+          occurredAt: "2026-06-21T00:00:00.000Z",
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          payload: {
+            projectId: memberProjectId,
+            title: "Member",
+            workspaceRoot: product.memberRoot,
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: "2026-06-21T00:00:00.000Z",
+            updatedAt: "2026-06-21T00:00:00.000Z",
+          },
+        });
+      }
+      yield* projects.apply({
+        sequence: 1,
+        eventId: EventId.make("event:runtime-policy:project"),
+        type: "project.created",
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: "2026-06-21T00:00:00.000Z",
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        payload: {
+          projectId,
+          title: "Project",
+          workspaceRoot: product?.folder ?? "/project-root",
+          defaultModelSelection: null,
+          scripts: [],
+          trackedFolders: [...trackedFolders],
+          ...(product === undefined ? {} : { productProjectIds: [memberProjectId] }),
+          createdAt: "2026-06-21T00:00:00.000Z",
+          updatedAt: "2026-06-21T00:00:00.000Z",
+        },
+      });
+      return projects;
+    }),
+  ).pipe(Layer.provide(store), Layer.provideMerge(database), Layer.orDie);
+}
 
 const layerWithPolicy = (
   policy?: ManagedPolicySummary,
-  layerWorkspaceFolders: Layer.Layer<WorkspaceFolders.WorkspaceFolders> = layerWorkspaceFoldersTest,
-  product?: { readonly folder: string; readonly memberRoot: string },
-) =>
-  RuntimePolicy.layerFromProjectStore.pipe(
+  options?: {
+    readonly workspaceFolders?: Layer.Layer<WorkspaceFolders.WorkspaceFolders>;
+    readonly trackedFolders?: ReadonlyArray<{ readonly name: string; readonly path: string }>;
+    readonly product?: ProductFixture;
+  },
+) => {
+  const product = options?.product;
+  return RuntimePolicy.layerFromProjectStore.pipe(
     Layer.provide(ServerSettings.layerTest({}, policy)),
-    Layer.provide(layerWorkspaceFolders),
+    Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -116,45 +199,10 @@ const layerWithPolicy = (
         subscribeChanges: Effect.never,
       }),
     ),
-    Layer.provide(
-      Layer.mock(ProjectStore.ProjectStoreV2)({
-        get: () =>
-          Effect.succeedSome(
-            product === undefined
-              ? projectRow({})
-              : projectRow({ workspaceRoot: product.folder, productProjectIds: [memberProjectId] }),
-          ),
-        list: () =>
-          Effect.succeed(
-            product === undefined
-              ? []
-              : [projectRow({ projectId: memberProjectId, workspaceRoot: product.memberRoot })],
-          ),
-      }),
-    ),
+    Layer.provide(seededProjectStoreLayer(options?.trackedFolders, product)),
     Layer.provide(NodeServices.layer),
   );
-
-const projectRow = (overrides: Partial<ProjectStore.ProjectRow>): ProjectStore.ProjectRow => ({
-  projectId,
-  title: "Project",
-  workspaceRoot: "/project-root",
-  defaultModelSelection: null,
-  defaultThreadEnvMode: null,
-  hasCustomTitle: false,
-  autoPull: false,
-  productProjectIds: null,
-  faviconPath: null,
-  projectIcon: null,
-  scripts: [],
-  trackedFolders: [],
-  pinnedAt: null,
-  archivedAt: null,
-  createdAt: "2026-06-21T00:00:00.000Z",
-  updatedAt: "2026-06-21T00:00:00.000Z",
-  deletedAt: null,
-  ...overrides,
-});
+};
 
 const layerTest = layerWithPolicy();
 
@@ -177,7 +225,7 @@ it.layer(NodeServices.layer)("RuntimePolicyV2 products", (it) => {
             thread: makeThread({ now, worktreePath }),
             modelSelection,
           });
-        }).pipe(Effect.provide(layerWithPolicy(undefined, undefined, { folder, memberRoot })));
+        }).pipe(Effect.provide(layerWithPolicy(undefined, { product: { folder, memberRoot } })));
 
       // Turn start has not linked the member yet; its folder is still reachable.
       assert.deepEqual((yield* resolve(null)).additionalDirectories, [memberRoot]);
@@ -197,31 +245,27 @@ it.layer(NodeServices.layer)("RuntimePolicyV2 products", (it) => {
 });
 
 // The real folder resolution over a recorded task folder, for a project that tracks `/tracked/api`.
+const layerTaskFolderDb = seededProjectStoreLayer([{ name: "api", path: "/tracked/api" }]);
 const layerTaskFolderStore = TaskFolderStore.layer.pipe(
-  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provide(layerTaskFolderDb),
   Layer.provide(NodeServices.layer),
 );
-const layerTaskFolderPolicy = layerWithPolicy(
-  undefined,
-  WorkspaceFolders.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        layerTaskFolderStore,
-        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
-        Layer.mock(ProjectStore.ProjectStoreV2)({
-          get: () =>
-            Effect.succeedSome({
-              projectId,
-              workspaceRoot: "/project-root",
-              trackedFolders: [{ name: "api", path: "/tracked/api" }],
-            } as never),
-        }),
-      ),
+const layerRealGitDriver = GitVcsDriver.layer.pipe(
+  Layer.provide(VcsProcess.layer),
+  Layer.provide(
+    ServerConfig.layerTest(process.cwd(), { prefix: "runtime-policy-" }).pipe(
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     ),
+  ),
+);
+const layerTaskFolderPolicy = layerWithPolicy(undefined, {
+  trackedFolders: [{ name: "api", path: "/tracked/api" }],
+  workspaceFolders: WorkspaceFolders.layer.pipe(
+    Layer.provide(Layer.mergeAll(layerTaskFolderStore, layerRealGitDriver, layerTaskFolderDb)),
     Layer.provide(NodeServices.layer),
     Layer.orDie,
   ),
-).pipe(Layer.provideMerge(layerTaskFolderStore));
+}).pipe(Layer.provideMerge(layerTaskFolderStore));
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
   it.effect("runs a mode the provider does not offer in Supervised", () =>
