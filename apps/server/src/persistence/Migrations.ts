@@ -163,7 +163,9 @@ import Migration0144 from "./Migrations/144_ScheduledTaskSendMode.ts";
 import Migration0145 from "./Migrations/145_SubagentResultTransferIndex.ts";
 import Migration0146 from "./Migrations/146_EffectOutboxPruneIndex.ts";
 import Migration0147 from "./Migrations/147_WorkflowStepThreadIndex.ts";
-import Migration0148 from "./Migrations/148_ProjectionProjectsProductMembers.ts";
+import Migration0148 from "./Migrations/148_HomeWidgets.ts";
+import Migration0149 from "./Migrations/149_HomeWidgetInlineWorkOutput.ts";
+import Migration0150 from "./Migrations/150_ProjectionProjectsProductMembers.ts";
 
 const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -314,7 +316,9 @@ const migrationEntries = [
   [145, "SubagentResultTransferIndex", Migration0145],
   [146, "EffectOutboxPruneIndex", Migration0146],
   [147, "WorkflowStepThreadIndex", Migration0147],
-  [148, "ProjectionProjectsProductMembers", Migration0148],
+  [148, "HomeWidgets", Migration0148],
+  [149, "HomeWidgetInlineWorkOutput", Migration0149],
+  [150, "ProjectionProjectsProductMembers", Migration0150],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -322,7 +326,7 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Each of these scans or rewrites every turn item, event, or message: 139 took 38s on a 10 GB
 // database while the rest took milliseconds. Startup screens warn before these, so tag new ones.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
-  60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139,
+  60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149,
 ]);
 
 const makeMigrationLoader = (throughId?: number) =>
@@ -341,7 +345,7 @@ type MigrationRow = { readonly id: number; readonly name: string };
 
 const forkProductMigrationIds = new Set([
   86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
-  122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145,
+  122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148,
 ]);
 
 // A track switch is safe only when this build knows the recorded V2 history. Older
