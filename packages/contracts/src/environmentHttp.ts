@@ -92,6 +92,8 @@ import {
   EnvironmentSpeechSynthesisRequest,
   EnvironmentSpeechTranscriptionResult,
   SpokenReplyError,
+  SpokenReplyRequest,
+  SpokenReplyText,
 } from "./speech.ts";
 import { PeerLinkClientPairingCredential, PeerLinkClientPairingRequest } from "./peerLink.ts";
 import { SecretReference } from "./secretReference.ts";
@@ -1055,6 +1057,14 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
     })
       .middleware(EnvironmentVoiceBodyLimit)
       .middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("spokenReply", "/api/voice/spoken-reply", {
+      headers: OptionalBearerHeaders,
+      payload: SpokenReplyRequest,
+      success: SpokenReplyText,
+      error: [...EnvironmentScopedOperationErrors, SpokenReplyError],
+    }).middleware(EnvironmentAuthenticatedAuth),
   )
   .add(
     HttpApiEndpoint.post("speak", "/api/voice/speak", {

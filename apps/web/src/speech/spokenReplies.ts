@@ -1,4 +1,8 @@
-import { synthesizeEnvironmentSpeech } from "@t3tools/client-runtime/voice-input";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  getEnvironmentSpokenReply,
+  synthesizeEnvironmentSpeech,
+} from "@t3tools/client-runtime/voice-input";
 import {
   type EnvironmentId,
   type ThreadId,
@@ -9,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
+import { readThreadShell } from "../state/entities";
 import { readPreparedConnection } from "../state/session";
 import { unlockedAudioContext } from "../threadNotifications";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
@@ -19,9 +24,12 @@ let playing: AudioBufferSourceNode | undefined;
 let lastReply: { environmentId: EnvironmentId; threadId: ThreadId; at: number } | undefined;
 const REPLY_WINDOW_MS = 60_000;
 
-/** The thread whose reply was read aloud within the last minute, which the reply shortcut answers. */
-export function recentSpokenReply() {
-  return lastReply && Date.now() - lastReply.at <= REPLY_WINDOW_MS ? lastReply : undefined;
+/**
+ * The thread whose reply was read aloud within `maxAgeMs`, which the reply shortcut answers. The
+ * desktop panel decides itself while it shows the reply, so it asks without a limit.
+ */
+export function recentSpokenReply(maxAgeMs = REPLY_WINDOW_MS) {
+  return lastReply && Date.now() - lastReply.at <= maxAgeMs ? lastReply : undefined;
 }
 // Bumped by every stop, so audio that arrives for a superseded request is dropped.
 let generation = 0;
@@ -49,11 +57,21 @@ export async function speak(
   if (!floating && !context)
     throw new Error("This browser hasn’t allowed audio yet. Click the page first.");
   if (!prepared) throw new Error("The environment isn’t connected.");
-  const audio = await runEnvironmentSpeech(synthesizeEnvironmentSpeech(prepared, request));
+  // Fetched apart from the audio so the panel can show what it says.
+  const text =
+    "threadId" in request
+      ? (await runEnvironmentSpeech(getEnvironmentSpokenReply(prepared, request))).text
+      : request.text;
   if (mine !== generation) return;
+  const audio = await runEnvironmentSpeech(synthesizeEnvironmentSpeech(prepared, { text }));
+  if (mine !== generation) return;
+  const title =
+    "threadId" in request
+      ? (readThreadShell(scopeThreadRef(environmentId, request.threadId))?.title ?? "")
+      : "";
   if ("threadId" in request)
     lastReply = { environmentId, threadId: request.threadId, at: Date.now() };
-  if (floating) return floating(audio, readVoiceReplyAvatar());
+  if (floating) return floating({ audio, avatar: readVoiceReplyAvatar(), text, title });
   if (!context) return;
   const buffer = await context.decodeAudioData(audio.slice().buffer);
   if (mine !== generation) return;
@@ -65,6 +83,7 @@ export async function speak(
   const toastId = toastManager.add({
     type: "info",
     title: m(msg("Reading reply aloud")),
+    description: text,
     timeout: 0,
     actionProps: {
       children: m(msg({ context: "verb, stops audio playback" })`Stop`),

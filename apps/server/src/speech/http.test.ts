@@ -21,6 +21,7 @@ import {
   EnvironmentAuthenticatedPrincipal,
   type EnvironmentSpeechModel,
   EnvironmentVoiceHttpApi,
+  SpokenReplyError,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -198,7 +199,10 @@ const makeVoiceRoutes = (options: {
     Layer.provide(
       Layer.succeed(
         SpeechSynthesis.SpeechSynthesis,
-        SpeechSynthesis.SpeechSynthesis.of({ speak: () => Effect.die("not used") }),
+        SpeechSynthesis.SpeechSynthesis.of({
+          replyText: () => Effect.succeed(""),
+          speak: () => Effect.fail(new SpokenReplyError({ reason: "not-configured" })),
+        }),
       ),
     ),
     Layer.provide(options.auth),

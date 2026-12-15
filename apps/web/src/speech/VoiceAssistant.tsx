@@ -114,12 +114,12 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
     readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
     commitDraft: (text) => void openTranscript(text),
   });
-  const beforeStart = (command: KeybindingCommand) => {
+  const beforeStart = (command: KeybindingCommand, replyMaxAgeMs?: number) => {
     if (command !== "voice.reply") {
       setReplyTo(undefined);
       return true;
     }
-    const recent = recentSpokenReply();
+    const recent = recentSpokenReply(replyMaxAgeMs);
     if (!recent)
       toastManager.add({
         type: "info",
@@ -147,9 +147,9 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
   const floating =
     window.desktopBridge?.showVoiceRecording !== undefined &&
     (replyTo !== undefined || startedOutside);
-  const pressOutside = useStableCallback((command: KeybindingCommand) => {
+  const pressOutside = useStableCallback((command: KeybindingCommand, replyMaxAgeMs?: number) => {
     if (speech.state.phase === "recording") return void speech.stop();
-    if (recordingActive || !speech.available || !beforeStart(command)) return;
+    if (recordingActive || !speech.available || !beforeStart(command, replyMaxAgeMs)) return;
     setStartedOutside(true);
     void speech.start();
   });
@@ -162,14 +162,17 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
     const bridge = window.desktopBridge;
     const unsubscribe = [
       bridge?.onVoiceAssistantShortcut?.(() => pressOutside("composer.dictation")),
-      bridge?.onVoiceReplyShortcut?.(() => pressOutside("voice.reply")),
+      // Sent only while the floating panel shows a reply, however long ago it arrived.
+      bridge?.onVoiceReplyShortcut?.(() => pressOutside("voice.reply", Infinity)),
       bridge?.onVoiceRecordingStop?.(finishFromPanel),
     ];
     return () => unsubscribe.forEach((off) => off?.());
   }, [finishFromPanel, pressOutside]);
   const panelOpen = floating && recordingActive;
   const describePanel = useStableCallback(() =>
-    replyTo ? describeReply(replyTo) : { title: gt`New voice request`, project: gt`No project` },
+    replyTo
+      ? { ...describeReply(replyTo), reply: true }
+      : { title: gt`New voice request`, project: gt`No project`, reply: false },
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- shows the desktop's floating recording panel while a recording runs outside the app
   useEffect(() => {

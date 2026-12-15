@@ -200,12 +200,12 @@ it("records for the reply shortcut only when the target allows it", async () => 
   const beforeStart = vi.fn((command: string) => command === "composer.dictation");
   await using _screen = await render(<Probe speech={speech} assistant beforeStart={beforeStart} />);
   window.dispatchEvent(
+    // Option+Space types a no-break space on macOS.
     new KeyboardEvent("keydown", {
-      key: "R",
-      code: "KeyR",
-      ctrlKey: true,
+      key: /Mac/i.test(navigator.platform) ? "\u00a0" : " ",
+      code: "Space",
+      ctrlKey: !/Mac/i.test(navigator.platform),
       altKey: true,
-      shiftKey: true,
       cancelable: true,
     }),
   );

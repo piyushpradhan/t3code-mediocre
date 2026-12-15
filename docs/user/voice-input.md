@@ -40,8 +40,9 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 - You can keep typing, paste text, or mention files in the chat composer while you dictate. Cancelling dictation keeps your edits.
 - Press the microphone button to dictate into that editor (`Esc` discards; max recording length: **5 minutes**). While you record, the microphone becomes **Stop**: press it again to put the transcript in your draft without sending.
 - On web and desktop, `mod+shift+d` starts the **voice assistant** from anywhere: finishing the recording sends a new **No project** thread. Begin with "In project [name], …" or "For project [name], …" to pick a project. Turn off **Settings → Voice → Voice assistant shortcut** to have the shortcut dictate into the focused editor (or the composer) instead.
-- Press `ctrl+alt+shift+r` within a minute of a reply read aloud to answer it; press again to send to the thread that spoke. On desktop this works from any app. If that thread has an unsent draft, the answer stays in the error notice for copying.
-- On macOS, the desktop app adds a menu bar microphone and listens from any app for `ctrl+option+shift+v` (new voice request) and `ctrl+option+shift+r` (reply). Closing the window keeps it running; quit from the menu bar or with `cmd+q`.
+- On desktop, press `option+space` (`ctrl+alt+space` on Windows and Linux) from any app to talk to T3 Code: while a spoken reply is on screen it answers that thread, otherwise it starts a new voice request. Press it again to send. `option+shift+space` (`ctrl+alt+shift+space`) always starts a new request. The reply panel's microphone button answers too.
+- In the browser, press `alt+space` (`ctrl+alt+space` off macOS) within a minute of a reply read aloud to answer it. If that thread has an unsent draft, the answer stays in the error notice for copying.
+- On macOS, the desktop app adds a menu bar microphone with the same actions. Closing the window keeps it running; quit from the menu bar or with `cmd+q`.
 - **Settings → Voice → Persistent memory** sets instructions sent with every voice assistant request (by default, read your Notion memory; the agent must already have access). Saved on this device.
 - Configure tap vs. hold behavior in **Settings → Voice → Advanced → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
@@ -55,7 +56,7 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 
 ## Hear replies
 
-Turn on **Settings → Voice → Spoken replies → Read replies aloud** to have this device play the reply when the open thread finishes a run. Long replies are summarized by a low-cost provider model into a short spoken answer of at most 100 words (code, tables, and link addresses are skipped). On desktop, replies play in a floating panel with a visualizer; in a browser, a notice shows. Starting dictation or **Stop** ends playback.
+Turn on **Settings → Voice → Spoken replies → Read replies aloud** to have this device play the reply when the open thread finishes a run. Long replies are summarized by a low-cost provider model into a short spoken answer of at most 100 words (code, tables, and link addresses are skipped). On desktop, replies play in a floating panel that shows the words as they are spoken and stays for 30 seconds afterwards (longer while you hover it); in a browser, a notice shows the words. Starting dictation or **Stop** ends playback.
 
 - **Voice avatar**: Replace the desktop panel's face with a PNG, JPEG, or WebP under 5 MB (saved on this device).
 - **Speech server**: Set per environment. Any OpenAI-compatible speech API works, such as a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) or Piper server (`http://localhost:8880/v1`) or a hosted one; enter model, voice, and optional API key, then **Test voice**. A hosted server sees what your agents write.

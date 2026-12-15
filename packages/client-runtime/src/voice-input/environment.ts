@@ -25,6 +25,7 @@ import type {
   SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
+  SpokenReplyRequest,
 } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -233,6 +234,25 @@ export const transcribeCloudPcm = (
   );
 };
 
+const unwrapSpokenReplyError = <E extends { _tag: string; cause?: unknown }>(error: E) =>
+  error._tag === "RemoteEnvironmentAuthFetchError" && isSpokenReplyError(error.cause)
+    ? error.cause
+    : error;
+
+/** The words a run's reply says out loud, to show beside or before its audio. */
+export const getEnvironmentSpokenReply = (
+  prepared: PreparedConnection,
+  payload: typeof SpokenReplyRequest.Type,
+) =>
+  request({
+    group: "voice",
+    prepared,
+    method: "POST",
+    timeoutMs: 70_000,
+    path: (urls) => urls.spokenReply(),
+    run: ({ client, headers }) => client.spokenReply({ headers, payload }),
+  }).pipe(Effect.mapError(unwrapSpokenReplyError));
+
 /** Encoded audio of the text or reply, from the speech server configured on `prepared`. */
 export const synthesizeEnvironmentSpeech = (
   prepared: PreparedConnection,
@@ -245,13 +265,7 @@ export const synthesizeEnvironmentSpeech = (
     timeoutMs: 70_000,
     path: (urls) => urls.speak(),
     run: ({ client, headers }) => client.speak({ headers, payload }),
-  }).pipe(
-    Effect.mapError((error) =>
-      error._tag === "RemoteEnvironmentAuthFetchError" && isSpokenReplyError(error.cause)
-        ? error.cause
-        : error,
-    ),
-  );
+  }).pipe(Effect.mapError(unwrapSpokenReplyError));
 
 export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
   let endpoint = prepared.httpBaseUrl;

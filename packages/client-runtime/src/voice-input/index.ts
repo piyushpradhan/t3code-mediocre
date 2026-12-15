@@ -34,6 +34,7 @@ export {
   removeEnvironmentSpeechModel,
   selectEnvironmentSpeechModel,
   synthesizeEnvironmentSpeech,
+  getEnvironmentSpokenReply,
   prewarmEnvironmentSpeech,
   unloadEnvironmentSpeechModel,
   transcribeEnvironmentPcm,

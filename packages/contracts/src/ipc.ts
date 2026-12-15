@@ -1149,14 +1149,26 @@ export interface DesktopBridge {
   getPathForFile: (file: File) => string;
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;
-  /** Plays a spoken reply in a floating panel with a visualizer and a stop button. */
-  playVoiceReply?: (audio: Uint8Array, avatar?: typeof VoiceReplyAvatar.Type) => Promise<void>;
+  /** Plays a spoken reply in a floating panel that shows its words beside a visualizer. */
+  playVoiceReply?: (reply: {
+    audio: Uint8Array;
+    avatar: typeof VoiceReplyAvatar.Type;
+    text: string;
+    title: string;
+  }) => Promise<void>;
   stopVoiceReply?: () => Promise<void>;
-  /** A floating recording panel naming where the recording will be sent. */
-  showVoiceRecording?: (description: { title: string; project: string }) => Promise<void>;
+  /**
+   * The floating panel records, naming where the recording will be sent. A reply keeps the words
+   * it answers on screen.
+   */
+  showVoiceRecording?: (description: {
+    title: string;
+    project: string;
+    reply: boolean;
+  }) => Promise<void>;
   updateVoiceRecording?: (update: { level: number; sending: boolean }) => Promise<void>;
   hideVoiceRecording?: () => Promise<void>;
-  /** The system-wide reply chord was pressed, even while another app had focus. */
+  /** The system-wide talk chord answered the reply on the floating panel, or its Reply button was pressed. */
   onVoiceReplyShortcut?: (listener: () => void) => () => void;
   /** The system-wide new voice request chord, or its menu bar item, was used. */
   onVoiceAssistantShortcut?: (listener: () => void) => () => void;

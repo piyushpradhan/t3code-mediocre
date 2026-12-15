@@ -1,5 +1,7 @@
 import {
   type EnvironmentSpeechSynthesisRequest,
+  SPEECH_SYNTHESIS_MAX_CHARS,
+  type SpokenReplyRequest,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
   isProviderAvailable,
   isProviderTextGenerationCapable,
@@ -33,6 +35,10 @@ const RUN_BRIEF_MAX_CHARS = 240;
 export class SpeechSynthesis extends Context.Service<
   SpeechSynthesis,
   {
+    /** What a run's reply says out loud: its last assistant message, briefed when long. */
+    readonly replyText: (
+      request: typeof SpokenReplyRequest.Type,
+    ) => Effect.Effect<string, ServerSettingsError | Orchestrator.OrchestratorV2Error>;
     /** Audio of the text, or of a run's last assistant message, from the configured speech server. */
     readonly speak: (
       request: typeof EnvironmentSpeechSynthesisRequest.Type,
@@ -95,6 +101,28 @@ export const layer = Layer.effect(
       return spokenReplyText(generated.transcription) || spokenReplyText(opening);
     }, Effect.scoped);
 
+    const replyText = Effect.fn("SpeechSynthesis.replyText")(function* (
+      request: typeof SpokenReplyRequest.Type,
+    ) {
+      const { messages } = yield* threads.getThreadRecords(request.threadId, ["messages"], {
+        messageRoles: ["assistant", "user"],
+        messageRunIds: [request.runId],
+      });
+      const reply =
+        messages.findLast(
+          (message) =>
+            message.role === "assistant" && !message.workflowScript && message.text.trim(),
+        )?.text ?? "";
+      const text = yield* replyGist(
+        reply,
+        messages.findLast((message) => message.role === "user")?.text ?? "",
+      ).pipe(
+        Effect.orElseSucceed(() => spokenReplyText(speakableText(reply, RUN_BRIEF_MAX_CHARS))),
+      );
+      // Clients speak this text back, so it must fit a synthesis request.
+      return text.slice(0, SPEECH_SYNTHESIS_MAX_CHARS);
+    });
+
     const speak = Effect.fn("SpeechSynthesis.speak")(
       function* (request: typeof EnvironmentSpeechSynthesisRequest.Type) {
         const { speechSynthesis, cloudSpeechCredentials } = yield* settings.getSettings;
@@ -102,25 +130,7 @@ export const layer = Layer.effect(
         if (!baseUrl) return yield* fail("not-configured");
         if (!/^https?:\/\//i.test(baseUrl) || !URL.canParse(baseUrl))
           return yield* fail("unavailable");
-        let input: string;
-        if ("text" in request) input = spokenReplyText(request.text);
-        else {
-          const { messages } = yield* threads.getThreadRecords(request.threadId, ["messages"], {
-            messageRoles: ["assistant", "user"],
-            messageRunIds: [request.runId],
-          });
-          const reply =
-            messages.findLast(
-              (message) =>
-                message.role === "assistant" && !message.workflowScript && message.text.trim(),
-            )?.text ?? "";
-          input = yield* replyGist(
-            reply,
-            messages.findLast((message) => message.role === "user")?.text ?? "",
-          ).pipe(
-            Effect.orElseSucceed(() => spokenReplyText(speakableText(reply, RUN_BRIEF_MAX_CHARS))),
-          );
-        }
+        const input = "text" in request ? spokenReplyText(request.text) : yield* replyText(request);
         if (!input) return yield* fail("nothing-to-say");
         const source = cloudSpeechCredentials.synthesis;
         // A vault that locked since the last reply must not authorize sending this one.
@@ -163,6 +173,6 @@ export const layer = Layer.effect(
         orElse: () => Effect.fail(fail("unavailable")),
       }),
     );
-    return SpeechSynthesis.of({ speak });
+    return SpeechSynthesis.of({ replyText, speak });
   }),
 );

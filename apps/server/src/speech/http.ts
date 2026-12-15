@@ -396,6 +396,17 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
         }),
       )
       .handle(
+        "spokenReply",
+        Effect.fn("environment.voice.spokenReply")(function* (args) {
+          yield* guard(args.endpoint.name);
+          return {
+            text: yield* synthesis
+              .replyText(args.payload)
+              .pipe(Effect.catch((error) => failEnvironmentInternal("internal_error", error))),
+          };
+        }),
+      )
+      .handle(
         "speak",
         Effect.fn("environment.voice.speak")(function* (args) {
           yield* guard(args.endpoint.name);

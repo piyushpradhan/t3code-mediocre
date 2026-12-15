@@ -157,9 +157,12 @@ export const SpeechSynthesisSettingsPatch = Schema.Struct({
 export type SpeechSynthesisSettings = typeof SpeechSynthesisSettings.Type;
 export const SPEECH_SYNTHESIS_MAX_CHARS = 1_200;
 
+/** The last thing the assistant said in this run. */
+export const SpokenReplyRequest = Schema.Struct({ threadId: ThreadId, runId: RunId });
+export const SpokenReplyText = Schema.Struct({ text: Schema.String });
+
 export const EnvironmentSpeechSynthesisRequest = Schema.Union([
-  /** The last thing the assistant said in this run. */
-  Schema.Struct({ threadId: ThreadId, runId: RunId }),
+  SpokenReplyRequest,
   Schema.Struct({ text: Schema.String.check(Schema.isMaxLength(SPEECH_SYNTHESIS_MAX_CHARS)) }),
 ]);
 

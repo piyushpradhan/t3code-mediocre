@@ -84,6 +84,8 @@ export function isMacPlatform(platform: string): boolean {
 export function normalizeEventKey(key: string): string {
   const normalized = key.toLowerCase();
   if (normalized === "esc") return "escape";
+  // Option+Space types a no-break space on macOS.
+  if (normalized === "\u00a0") return " ";
   return normalized;
 }
 
