@@ -37,6 +37,7 @@ The **Model** line downloads the selected model. To pick another, open **Advance
 
 ## Dictate and shortcuts
 
+- You can keep typing, paste text, or mention files in the chat composer while you dictate. Cancelling dictation keeps your edits.
 - Press the microphone button to dictate into that editor (`Esc` discards; max recording length: **5 minutes**). While you record, the microphone becomes **Stop**: press it again to put the transcript in your draft without sending.
 - On web and desktop, `mod+shift+d` starts the **voice assistant** from anywhere: finishing the recording sends a new **No project** thread. Begin with "In project [name], …" or "For project [name], …" to pick a project. Turn off **Settings → Voice → Voice assistant shortcut** to have the shortcut dictate into the focused editor (or the composer) instead.
 - Press `ctrl+alt+shift+r` within a minute of a reply read aloud to answer it; press again to send to the thread that spoke. On desktop this works from any app. If that thread has an unsent draft, the answer stays in the error notice for copying.
