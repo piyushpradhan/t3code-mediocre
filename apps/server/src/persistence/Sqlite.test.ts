@@ -13,6 +13,7 @@ import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import ProductMembers from "./Migrations/148_ProjectionProjectsProductMembers.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
 
 const makeRecordingSqliteClientLayer = () => {
@@ -76,6 +77,59 @@ it.effect("upgrades an existing database on a read-write worker connection", () 
         (config) => config.filename === dbPath && config.writerWorker === true && !config.readonly,
       ),
     ).toBe(true);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("starts with a fork database that recorded product members at migration 134", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sqlite-fork-upgrade-" });
+    const dbPath = path.join(tempDir, "statev2.sqlite");
+    const recorded = makeRecordingSqliteClientLayer();
+    const { main, wal } = yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 133 });
+      yield* sql`PRAGMA journal_mode = WAL`;
+      const main = yield* fs.readFile(dbPath);
+      yield* ProductMembers;
+      yield* sql`
+        INSERT INTO effect_sql_migrations (migration_id, name)
+        VALUES (134, 'ProjectionProjectsProductMembers')
+      `;
+      yield* sql`
+        INSERT INTO projection_projects (
+          project_id, title, workspace_root, scripts_json, created_at, updated_at, product_project_ids_json
+        ) VALUES (
+          'product', 'Product', '/tmp/product', '[]', '2026-01-01', '2026-01-01', '["member"]'
+        )
+      `;
+      return { main, wal: yield* fs.readFile(`${dbPath}-wal`) };
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
+    yield* fs.writeFile(dbPath, main);
+    yield* fs.writeFile(`${dbPath}-wal`, wal);
+
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const rows = yield* sql<{ readonly migration_id: number; readonly name: string }>`
+        SELECT migration_id, name FROM effect_sql_migrations ORDER BY migration_id
+      `;
+      assert.deepStrictEqual(
+        rows.map((row) => [row.migration_id, row.name] as const),
+        migrationManifest,
+      );
+      assert.deepStrictEqual(
+        yield* sql`SELECT product_project_ids_json FROM projection_projects WHERE project_id = 'product'`,
+        [{ product_project_ids_json: '["member"]' }],
+      );
+    }).pipe(
+      Effect.provide(
+        SqlitePersistence.layerFromPath(dbPath).pipe(
+          Layer.provide(Layer.merge(NodeServices.layer, recorded.layer)),
+        ),
+      ),
+    );
+    expect(recorded.opened[0]).toMatchObject({ filename: dbPath, readonly: true });
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

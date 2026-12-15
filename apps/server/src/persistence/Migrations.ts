@@ -339,6 +339,11 @@ const manifestNames = new Map<number, string>(migrationManifest);
 export const BUILD_MIGRATION_HEAD = Math.max(...migrationManifest.map(([id]) => id));
 type MigrationRow = { readonly id: number; readonly name: string };
 
+const forkProductMigrationIds = new Set([
+  86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
+  122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145,
+]);
+
 // A track switch is safe only when this build knows the recorded V2 history. Older
 // databases can have site-local migrations before V2, so those remain warnings.
 export function checkMigrationHistory(
@@ -354,9 +359,18 @@ export function checkMigrationHistory(
     };
   }
 
-  // Preview ids move before the migrator skips everything up to the highest recorded id.
+  // Read-only preflight must validate the same history that the migrator will use.
+  const supersededForkMigrations = recorded.filter(
+    ({ id, name }) =>
+      (id === 55 && name === "ProjectionThreadNote") ||
+      (forkProductMigrationIds.has(id) && name === "ProjectionProjectsProductMembers"),
+  );
+  const retained =
+    supersededForkMigrations.length === 0
+      ? recorded
+      : recorded.filter((row) => !supersededForkMigrations.includes(row));
   const history =
-    throughId < FIRST_V2_MIGRATION_ID ? recorded : reconciledV2PreviewHistory(recorded);
+    throughId < FIRST_V2_MIGRATION_ID ? retained : reconciledV2PreviewHistory(retained);
   if (history === null) {
     return {
       reason:
@@ -374,7 +388,7 @@ export function checkMigrationHistory(
       };
     }
   }
-  return { history, latest, preview: history !== recorded };
+  return { history, latest, preview: history !== retained, supersededForkMigrations };
 }
 
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
@@ -382,7 +396,7 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
-  if (tables.length === 0) return { latest: 0, preview: false };
+  if (tables.length === 0) return { latest: 0, preview: false, supersededForkMigrations: [] };
   const recorded = yield* sql<MigrationRow>`
     SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
   `;
@@ -399,7 +413,11 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
       "Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name.",
     ).pipe(Effect.annotateLogs({ divergent }));
   }
-  return { latest: result.latest, preview: result.preview };
+  return {
+    latest: result.latest,
+    preview: result.preview,
+    supersededForkMigrations: result.supersededForkMigrations,
+  };
 });
 
 export const isDatabaseBusy = (cause: unknown) =>
@@ -431,27 +449,24 @@ export interface RunMigrationsOptions {
   readonly toMigrationInclusive?: number | undefined;
 }
 
-// Release ids the fork used before upstream claimed them.
-const releaseForkMigrationIds = Effect.fn("releaseForkMigrationIds")(function* () {
-  const sql = yield* SqlClient.SqlClient;
-  const tables = yield* sql`
-      SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
-    `;
-  if (tables.length === 0) return;
-  const staleWhere = sql`(migration_id = 55 AND name = 'ProjectionThreadNote') OR (migration_id IN (86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121, 122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145) AND name = 'ProjectionProjectsProductMembers')`;
-  // CLI startup may run read-only, so only write when a stale fork row exists.
-  const stale = yield* sql`SELECT 1 FROM effect_sql_migrations WHERE ${staleWhere} LIMIT 1`;
-  if (stale.length === 0) return;
-  yield* sql`DELETE FROM effect_sql_migrations WHERE ${staleWhere}`;
-});
-
 /** Runs pending migrations; returns the [id, name] tuples that ran. */
 export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
-  yield* releaseForkMigrationIds();
+  const {
+    latest: latestRecordedId,
+    preview,
+    supersededForkMigrations,
+  } = yield* checkMigrations(toMigrationInclusive);
+  if (supersededForkMigrations.length > 0) {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM effect_sql_migrations WHERE ${sql.or(
+      supersededForkMigrations.map(
+        ({ id, name }) => sql`(migration_id = ${id} AND name = ${name})`,
+      ),
+    )}`;
+  }
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
-  const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
   if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
