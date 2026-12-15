@@ -6,10 +6,9 @@ import {
   SpokenReplyError,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { readPreparedConnection } from "../state/session";
 import { unlockedAudioContext } from "../threadNotifications";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
@@ -61,6 +60,8 @@ export async function speak(
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.connect(context.destination);
+  const m = await getMessages();
+  if (mine !== generation) return;
   const toastId = toastManager.add({
     type: "info",
     title: m(msg("Reading reply aloud")),
@@ -80,8 +81,9 @@ export async function speak(
 }
 
 /** A reply with nothing to say stays silent; every other failure is shown. */
-export function reportSpeechFailure(error: unknown) {
+export async function reportSpeechFailure(error: unknown) {
   if (isSynthesisError(error) && error.reason === "nothing-to-say") return;
+  const m = await getMessages();
   toastManager.add({
     type: "error",
     title: m(msg("Couldn’t read the reply aloud")),

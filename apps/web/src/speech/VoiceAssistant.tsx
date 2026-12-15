@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, KeybindingCommand } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ComposerSpeechRecordingPill } from "./VoiceAssistantRecordingPill";
@@ -17,7 +17,6 @@ import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDr
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { getClientSettings, useClientSettings } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { readProjects, readThreadShell } from "~/state/entities";
 import { usePrimaryEnvironmentId } from "~/state/environments";
@@ -41,6 +40,7 @@ export function VoiceAssistant() {
 }
 
 function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId }) {
+  const m = useMessages();
   const router = useRouter();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();
@@ -71,7 +71,7 @@ function VoiceAssistantSession({ environmentId }: { environmentId: EnvironmentId
     };
     const open = async () => {
       const destination = resolveVoiceAssistantProject(text, readProjects());
-      if (destination.kind === "error") throw new Error(destination.message);
+      if (destination.kind === "error") throw new Error(m(destination.message));
       const project =
         destination.kind === "project"
           ? destination.project
