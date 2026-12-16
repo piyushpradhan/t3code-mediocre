@@ -55,6 +55,7 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { takeVoiceAutoSend, useVoiceAutoSend } from "../speech/voiceAssistant.logic";
+import { BotVoicePanel } from "./chat/BotVoicePanel";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import {
@@ -96,6 +97,7 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
+  isBotThread,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
   type AssistantCitation,
@@ -1291,6 +1293,10 @@ export default function ChatView(props: ChatViewProps) {
   );
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
+  const botAvatarSeed =
+    activeThreadShell != null && isBotThread(activeThreadShell) ? activeThreadShell.id : undefined;
+  const [voiceModeThreadKey, setVoiceModeThreadKey] = useState<string | null>(null);
+  const voiceMode = botAvatarSeed !== undefined && voiceModeThreadKey === routeThreadKey;
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -4106,6 +4112,9 @@ export default function ChatView(props: ChatViewProps) {
                   : (delegatedFromEnvironment?.label ?? activeThreadShell.linkOrigin.label)
               }
               activeProject={activeProject ?? null}
+              botAvatarSeed={botAvatarSeed}
+              voiceMode={voiceMode}
+              onToggleVoiceMode={() => setVoiceModeThreadKey(voiceMode ? null : routeThreadKey)}
               parentThreadLink={headerParentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
@@ -4268,6 +4277,7 @@ export default function ChatView(props: ChatViewProps) {
                   resolvedTheme={resolvedTheme}
                   timestampFormat={timestampFormat}
                   workspaceRoot={activeWorkspaceRoot}
+                  botAvatarSeed={botAvatarSeed}
                   skills={timelineSkills}
                   anchorMessageId={timelineAnchorMessageId}
                   onAnchorReady={onTimelineAnchorReadyStable}
@@ -4347,7 +4357,16 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
-                    <div className="relative">
+                    {voiceMode && botAvatarSeed !== undefined && activeThreadRef ? (
+                      <BotVoicePanel
+                        threadRef={activeThreadRef}
+                        avatarSeed={botAvatarSeed}
+                        latestRun={activeThreadShell?.latestRun ?? null}
+                        onExit={() => setVoiceModeThreadKey(null)}
+                      />
+                    ) : null}
+                    {/* Hidden, not unmounted: voice mode sends through this composer. */}
+                    <div className={voiceMode ? "hidden" : "relative"}>
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}

@@ -50,82 +50,94 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
       ? gt`(empty response)`
       : text;
 
+  const bubble = ctx.botAvatarSeed !== undefined;
+
   return (
     <>
-      <div className="relative min-w-0 px-1 py-0.5">
+      <div className={cn("relative min-w-0 px-1 py-0.5", bubble && "ps-2.5")}>
         <MessageAuthorHeading>T3 Code</MessageAuthorHeading>
-        <div
-          data-thread-find-text="true"
-          ref={readAloudHighlightRoot(readAloudId)}
-          onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
-          onMouseLeave={() => clearReadAloudHover(readAloudId)}
-          onClick={(event) => {
-            const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
-            if (reading)
-              void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
-          }}
-        >
-          <AssistantCitationSource
-            messageId={row.message.id}
-            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
-            itemKey={row.id}
-            request={ctx.citationRequest}
-            listRef={ctx.listRef}
+        <div className={bubble ? "flex min-w-0 max-w-[80%] flex-col items-start" : "contents"}>
+          <div
+            className={cn(
+              bubble &&
+                cn(
+                  "chat-bubble chat-bubble-received min-w-0",
+                  !row.groupedWithNext && "chat-bubble-tail",
+                ),
+            )}
+            data-thread-find-text="true"
+            ref={readAloudHighlightRoot(readAloudId)}
+            onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
+            onMouseLeave={() => clearReadAloudHover(readAloudId)}
+            onClick={(event) => {
+              const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
+              if (reading)
+                void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
+            }}
           >
-            <ChatMarkdown
-              text={messageText}
-              renderInsights
-              previewMarkdownFences
-              cwd={ctx.markdownCwd}
-              agentDirectories={() => {
-                const { threadRef, markdownCwd } = ctx;
-                const reply = row.projectedItem;
-                if (!threadRef || !reply || !markdownCwd) return [];
-                const items = readThreadTurnItems(threadRef);
-                const visited = agentWorkingDirectories(items, reply, markdownCwd);
-                return [
-                  () => visited,
-                  async () =>
-                    agentDelegateWorktrees(
-                      items,
-                      reply,
-                      [markdownCwd, ...visited],
-                      await readEnvironmentThreadsWithFamily(
-                        threadRef.environmentId,
-                        reply.sourceThreadId,
+            <AssistantCitationSource
+              messageId={row.message.id}
+              {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+              itemKey={row.id}
+              request={ctx.citationRequest}
+              listRef={ctx.listRef}
+            >
+              <ChatMarkdown
+                text={messageText}
+                renderInsights
+                previewMarkdownFences
+                cwd={ctx.markdownCwd}
+                agentDirectories={() => {
+                  const { threadRef, markdownCwd } = ctx;
+                  const reply = row.projectedItem;
+                  if (!threadRef || !reply || !markdownCwd) return [];
+                  const items = readThreadTurnItems(threadRef);
+                  const visited = agentWorkingDirectories(items, reply, markdownCwd);
+                  return [
+                    () => visited,
+                    async () =>
+                      agentDelegateWorktrees(
+                        items,
+                        reply,
+                        [markdownCwd, ...visited],
+                        await readEnvironmentThreadsWithFamily(
+                          threadRef.environmentId,
+                          reply.sourceThreadId,
+                        ),
                       ),
-                    ),
-                ];
-              }}
-              threadRef={ctx.threadRef ?? undefined}
-              isStreaming={Boolean(row.message.streaming)}
-              streamingId={row.message.id}
-              lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
-              skills={ctx.skills}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
-              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-              onRunShellCommand={ctx.onRunShellCommand}
-              onImageExpand={ctx.onImageExpand}
-              mediaSizes={row.message.mediaSizes}
-            />
-          </AssistantCitationSource>
-        </div>
-        {!row.showAssistantMeta &&
-        !row.assistantMetaBelow &&
-        row.projectedItem?.item.status === "interrupted" ? (
-          <div className="mt-1.5 flex">
-            <AssistantStatusBadge status="interrupted" />
+                  ];
+                }}
+                threadRef={ctx.threadRef ?? undefined}
+                isStreaming={Boolean(row.message.streaming)}
+                streamingId={row.message.id}
+                lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+                skills={ctx.skills}
+                headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                onRunShellCommand={ctx.onRunShellCommand}
+                onImageExpand={ctx.onImageExpand}
+                mediaSizes={row.message.mediaSizes}
+              />
+            </AssistantCitationSource>
           </div>
-        ) : null}
-        {row.showAssistantMeta ? (
-          <AssistantMessageMeta
-            className="mt-1.5"
-            projectedItem={row.projectedItem}
-            message={row.message}
-            showCopyButton={row.showAssistantCopyButton}
-            copyStreaming={row.assistantCopyStreaming}
-          />
-        ) : null}
+          {!bubble &&
+          !row.showAssistantMeta &&
+          !row.assistantMetaBelow &&
+          row.projectedItem?.item.status === "interrupted" ? (
+            <div className="mt-1.5 flex">
+              <AssistantStatusBadge status="interrupted" />
+            </div>
+          ) : null}
+          {!bubble && row.showAssistantMeta ? (
+            <AssistantMessageMeta
+              className="mt-1.5"
+              projectedItem={row.projectedItem}
+              message={row.message}
+              showCopyButton={row.showAssistantCopyButton}
+              copyStreaming={row.assistantCopyStreaming}
+            />
+          ) : null}
+        </div>
       </div>
     </>
   );

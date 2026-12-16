@@ -63,12 +63,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font:13px/
 #stack.leaving{opacity:0;transform:translateY(8px) scale(.98);transition-duration:.16s}
 #caption{max-width:calc(100% - 24px);margin-left:6px;padding:2px 9px;border-radius:999px;background:rgba(24,24,27,.82);color:rgba(255,255,255,.6);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:fade .24s ease-out both}
 #caption:empty{display:none}
-#bubbles{align-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-height:300px;overflow-y:auto;scrollbar-width:none;padding:0 6px}
+#bubbles{align-self:stretch;display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-height:300px;overflow-y:auto;scrollbar-width:none;padding:0 6px 0 14px}
 #bubbles::-webkit-scrollbar{display:none}
 #bubbles:empty{display:none}
 #bubbles[data-overflow]{mask-image:linear-gradient(transparent,#000 28px)}
-.bubble{margin:0;max-width:calc(100% - 28px);padding:7px 12px;border-radius:16px;background:#18181b;color:#fafafa;box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);user-select:text;transform-origin:0 100%;animation:pop .34s cubic-bezier(.2,.9,.25,1.15) both}
-.bubble:last-child{border-bottom-left-radius:6px}
+.bubble{position:relative;isolation:isolate;margin:0;max-width:calc(100% - 28px);padding:7px 12px;border-radius:18px;background:#262629;color:#fff;user-select:text;transform-origin:0 100%;animation:pop .34s cubic-bezier(.2,.9,.25,1.15) both}
+.bubble:last-child::before{content:"";position:absolute;z-index:-1;left:-8px;bottom:0;width:28px;height:20px;background:inherit;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'%3E%3Cpath d='M8 0H28V20H4C2.6 20 1.2 19.7 0 19.1C5.2 17.9 8 14.6 8 8.5Z'/%3E%3C/svg%3E") center/contain no-repeat}
 #pill{position:relative;align-self:stretch;height:${PILL_HEIGHT}px;display:flex;align-items:center;gap:8px;padding:0 8px 0 6px;border-radius:999px;background:#18181b;isolation:isolate;-webkit-app-region:drag;box-sizing:border-box}
 #pill[data-mode=recording]{padding-left:18px}
 #pill[data-mode=recording] :is(#face,#reply),#pill[data-mode=reply] :is(#dot,#copy){display:none}

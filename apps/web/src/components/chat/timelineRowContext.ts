@@ -65,6 +65,8 @@ export interface TimelineRowSharedState {
   workspaceRoot: string | undefined;
   /** Bare commands on this host run in cmd or PowerShell. */
   windowsHost?: boolean;
+  /** Set in a Bot's thread: replies render as chat bubbles under this avatar seed. */
+  botAvatarSeed?: string | undefined;
   skills: ReadonlyArray<ServerProviderSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;

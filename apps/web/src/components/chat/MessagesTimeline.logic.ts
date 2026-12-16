@@ -2875,6 +2875,33 @@ export function deriveMessagesTimelineRows(
   });
 }
 
+/**
+ * A Bot's thread reads like a chat: only your messages, its replies, and the live activity row,
+ * with consecutive messages from the same side grouped.
+ */
+export function botChatRows(rows: ReadonlyArray<MessagesTimelineRow>): Array<MessagesTimelineRow> {
+  const side = (row: MessagesTimelineRow | undefined) =>
+    row?.kind !== "message"
+      ? null
+      : row.message.role === "assistant"
+        ? "assistant"
+        : timelineRowIsOwnUserMessage(row)
+          ? "user"
+          : null;
+  const kept = rows.filter(
+    (row) => side(row) !== null || row.kind === "thinking" || row.kind === "working",
+  );
+  return kept.map((row, index) => {
+    const own = side(row);
+    if (own === null || row.kind !== "message") return row;
+    const groupedWithPrevious = side(kept[index - 1]) === own;
+    const groupedWithNext = side(kept[index + 1]) === own;
+    if (row.groupedWithPrevious === groupedWithPrevious && row.groupedWithNext === groupedWithNext)
+      return row;
+    return { ...row, groupedWithPrevious, groupedWithNext };
+  });
+}
+
 function timelineRowIsOwnUserMessage(
   row: MessagesTimelineRow | undefined,
 ): row is Extract<MessagesTimelineRow, { kind: "message" }> {

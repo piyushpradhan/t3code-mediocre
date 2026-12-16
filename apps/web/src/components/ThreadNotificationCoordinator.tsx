@@ -23,7 +23,7 @@ import {
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
 import { isWindowsPlatform } from "../lib/utils";
 import { environmentSummaries } from "../state/presentation";
-import { reportSpeechFailure, speak } from "../speech/spokenReplies";
+import { reportSpeechFailure, speak, spokenRepliesHeld } from "../speech/spokenReplies";
 import { environmentShell } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import {
@@ -194,7 +194,12 @@ export function startThreadNotifications(
     const { notificationMode: mode, inAppNotificationsEnabled, speakReplies } = getClientSettings();
     const active = activeThread();
     const runId = thread.latestRun?.runId;
-    if (speakReplies && kind === "completion" && runId !== undefined) {
+    if (
+      speakReplies &&
+      kind === "completion" &&
+      runId !== undefined &&
+      !spokenRepliesHeld(environmentId, thread.id)
+    ) {
       void speak(environmentId, { threadId: thread.id, runId }).catch(reportSpeechFailure);
     }
     const title =

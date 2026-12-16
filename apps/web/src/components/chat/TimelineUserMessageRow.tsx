@@ -1057,6 +1057,13 @@ function UserTimelineRow({
       </div>
     </div>
   );
+  const chatBubble =
+    ctx.botAvatarSeed !== undefined &&
+    userMessage.attribution !== "guest" &&
+    !folded &&
+    !mediaOnly &&
+    !fileCardsOnly &&
+    !audioOnly;
   const footerActions =
     !folded || expanded ? (
       <div
@@ -1125,14 +1132,19 @@ function UserTimelineRow({
       ) : null}
       <div
         className={cn(
-          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
-          (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
-          row.groupedWithNext && "rounded-br-md",
+          "relative min-w-0 max-w-[80%]",
           BUBBLE_CHIP_CLASS_NAME,
-          userMessage.attribution === "guest"
-            ? guestBubbleClassName(false)
-            : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+          chatBubble
+            ? cn("chat-bubble chat-bubble-sent me-2", !row.groupedWithNext && "chat-bubble-tail")
+            : cn(
+                "rounded-2xl text-message-foreground",
+                (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
+                row.groupedWithNext && "rounded-br-md",
+                userMessage.attribution === "guest"
+                  ? guestBubbleClassName(false)
+                  : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
+                !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
+              ),
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1317,7 +1329,7 @@ function UserTimelineRow({
         ) : null}
       </div>
       <UserMessageProjectedStatus row={row} />
-      {note ? (
+      {chatBubble ? null : note ? (
         <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}
           {note}

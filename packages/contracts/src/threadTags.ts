@@ -16,3 +16,9 @@ export type ThreadTag = typeof ThreadTag.Type;
 export const StoredThreadTags = Schema.Array(Schema.String).pipe(
   Schema.catchDecoding(() => Effect.succeedSome([])),
 );
+
+/** Marks a thread as a Bot: a standing conversation that routes work to other threads. */
+export const BOT_THREAD_TAG = "t3-bot";
+
+export const isBotThread = (thread: { readonly tags?: ReadonlyArray<string> | undefined }) =>
+  thread.tags?.includes(BOT_THREAD_TAG) === true;

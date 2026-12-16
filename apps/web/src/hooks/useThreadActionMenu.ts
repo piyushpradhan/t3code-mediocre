@@ -17,6 +17,8 @@ import {
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
+  BOT_THREAD_TAG,
+  isBotThread,
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
@@ -116,6 +118,7 @@ export function useThreadActionMenu(input: {
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
+  const setThreadTag = useOrchestrationCommand(threadEnvironment.setTag, { reportFailure: false });
   const handleNewThread = useNewThreadHandler();
   const confirmThreadDelete = useClientSettings((s) => s.confirmThreadDelete);
   const confirmThreadArchive = useClientSettings((s) => s.confirmThreadArchive);
@@ -184,6 +187,9 @@ export function useThreadActionMenu(input: {
         canContinueElsewhere:
           threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
         canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+        ...(thread.lineage.relationshipToParent === "subagent"
+          ? {}
+          : { isBot: isBotThread(thread) }),
         ...(shortcutLabel ? { shortcutLabel } : {}),
       },
       m,
@@ -359,6 +365,21 @@ export function useThreadActionMenu(input: {
               squashAtomCommandFailure(result),
               m,
             );
+          }
+          return;
+        }
+        case "make-bot":
+        case "unmake-bot": {
+          const result = await setThreadTag({
+            environmentId: threadRef.environmentId,
+            input: {
+              threadId: threadRef.threadId,
+              tag: BOT_THREAD_TAG,
+              tagged: action === "make-bot",
+            },
+          });
+          if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+            failureToast(m(msg("Could not update the bot")), squashAtomCommandFailure(result), m);
           }
           return;
         }

@@ -27,6 +27,7 @@ import type { TurnDiffSummary } from "../../types";
 import { describe, expect, it } from "vite-plus/test";
 import { MessageId, RunId } from "@t3tools/contracts";
 import {
+  botChatRows,
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
   liveAnswerPreview,
@@ -3984,4 +3985,44 @@ describe("deferredTurn anchors under toolCallVisibility", () => {
       expect(legacyCollapsed.some((row) => row.kind === "turn-fold")).toBe(false);
     },
   );
+});
+
+describe("botChatRows", () => {
+  const message = (id: string, role: "user" | "assistant"): MessagesTimelineRow => ({
+    kind: "message",
+    id,
+    createdAt: "2026-01-01T00:00:00Z",
+    message: {
+      id: id as never,
+      role,
+      text: id,
+      runId: "run-1" as never,
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      streaming: false,
+    },
+    showAssistantMeta: false,
+    showAssistantCopyButton: false,
+    assistantCopyStreaming: false,
+  });
+
+  it("keeps only chat messages and groups each side's consecutive messages", () => {
+    const rows = botChatRows([
+      message("u1", "user"),
+      { kind: "event", id: "launched", createdAt: "2026-01-01T00:00:00Z" } as never,
+      message("a1", "assistant"),
+      message("a2", "assistant"),
+      message("u2", "user"),
+    ]);
+    expect(
+      rows.map((row) =>
+        row.kind === "message" ? [row.id, row.groupedWithPrevious, row.groupedWithNext] : row.id,
+      ),
+    ).toEqual([
+      ["u1", false, false],
+      ["a1", false, true],
+      ["a2", true, false],
+      ["u2", false, false],
+    ]);
+  });
 });

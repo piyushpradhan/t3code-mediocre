@@ -1,4 +1,9 @@
-import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
+import {
+  WORKSPACE_MISSING_ERROR_CODE,
+  isBotThread,
+  missingWorkspaceMessage,
+} from "@t3tools/contracts";
+import { BOT_TURN_CONTEXT } from "./BotReportReactor.ts";
 import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
@@ -1989,6 +1994,7 @@ export const layer: Layer.Layer<
           : restartCancelledBackgroundWorkNote(restartCancelledWork),
         stoppedTasks.length === 0 ? "" : stoppedDelegatedTasksNote(stoppedTasks),
         scheduledContext,
+        isBotThread(projection.thread) ? BOT_TURN_CONTEXT : "",
       ]
         .filter((part) => part !== "")
         .join("\n\n");

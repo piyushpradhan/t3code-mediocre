@@ -238,6 +238,8 @@ export interface EnvironmentThreadShell {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly archivedAt: string | null;
+  /** Absent when the thread has none. */
+  readonly tags?: ReadonlyArray<string>;
   readonly settledOverride: "settled" | "active" | null;
   readonly settledAt: string | null;
   readonly unsettledAt: string | null;
@@ -391,6 +393,7 @@ export function presentThreadShell(
         : null,
     issues: thread.issues ?? [],
     lineage: thread.lineage,
+    ...(thread.tags?.length ? { tags: thread.tags } : {}),
     forkedFrom: thread.forkedFrom,
     linkOrigin: thread.linkOrigin ?? null,
     delegatedFrom: thread.delegatedFrom ?? null,

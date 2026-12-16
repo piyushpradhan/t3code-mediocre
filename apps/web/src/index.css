@@ -434,6 +434,56 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* iMessage-style bubbles for Bot threads; the tail sits under the text on the last bubble of a run. */
+@layer components {
+  .chat-bubble {
+    --chat-bubble-sent: #007aff;
+    --chat-bubble-received: #e9e9eb;
+    --chat-bubble-received-foreground: #000;
+    position: relative;
+    isolation: isolate;
+    border-radius: 18px;
+    padding: 7px 12px;
+
+    @variant dark {
+      --chat-bubble-sent: #0a84ff;
+      --chat-bubble-received: #262629;
+      --chat-bubble-received-foreground: #fff;
+    }
+  }
+  .chat-bubble-sent {
+    background: var(--chat-bubble-sent);
+    color: #fff;
+
+    & a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+  .chat-bubble-received {
+    background: var(--chat-bubble-received);
+    color: var(--chat-bubble-received-foreground);
+  }
+  .chat-bubble-tail::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    bottom: 0;
+    width: 28px;
+    height: 20px;
+    background: inherit;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'%3E%3Cpath d='M8 0H28V20H4C2.6 20 1.2 19.7 0 19.1C5.2 17.9 8 14.6 8 8.5Z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .chat-bubble-received.chat-bubble-tail::before {
+    left: -8px;
+  }
+  .chat-bubble-sent.chat-bubble-tail::before {
+    right: -8px;
+    scale: -1 1;
+  }
+}
+
 @utility surface-glass {
   background: color-mix(in srgb, var(--background) var(--glass-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

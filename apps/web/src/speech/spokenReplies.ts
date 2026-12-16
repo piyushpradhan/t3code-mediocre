@@ -34,6 +34,20 @@ export function recentSpokenReply(maxAgeMs = REPLY_WINDOW_MS) {
 // Bumped by every stop, so audio that arrives for a superseded request is dropped.
 let generation = 0;
 
+// Threads whose replies an open voice conversation speaks itself, so completion notices stay quiet.
+const conversations = new Set<string>();
+const conversationKey = (environmentId: EnvironmentId, threadId: ThreadId) =>
+  `${environmentId}\0${threadId}`;
+
+export function holdSpokenReplies(environmentId: EnvironmentId, threadId: ThreadId) {
+  const key = conversationKey(environmentId, threadId);
+  conversations.add(key);
+  return () => void conversations.delete(key);
+}
+
+export const spokenRepliesHeld = (environmentId: EnvironmentId, threadId: ThreadId) =>
+  conversations.has(conversationKey(environmentId, threadId));
+
 export function stopSpeaking() {
   generation += 1;
   playing?.stop();
@@ -48,10 +62,12 @@ export function stopSpeaking() {
 export async function speak(
   environmentId: EnvironmentId,
   request: typeof EnvironmentSpeechSynthesisRequest.Type,
+  /** Plays in this window instead of the desktop panel or a toast, reporting levels until it ends. */
+  inApp?: { readonly onLevel: (level: number) => void },
 ): Promise<void> {
   stopSpeaking();
   const mine = generation;
-  const floating = window.desktopBridge?.playVoiceReply;
+  const floating = inApp ? undefined : window.desktopBridge?.playVoiceReply;
   const context = floating ? null : unlockedAudioContext();
   const prepared = readPreparedConnection(environmentId);
   if (!floating && !context)
@@ -77,6 +93,7 @@ export async function speak(
   if (mine !== generation) return;
   const source = context.createBufferSource();
   source.buffer = buffer;
+  if (inApp) return playWithLevels(context, source, inApp.onLevel);
   source.connect(context.destination);
   const m = await getMessages();
   if (mine !== generation) return;
@@ -97,6 +114,36 @@ export async function speak(
   });
   playing = source;
   source.start();
+}
+
+function playWithLevels(
+  context: AudioContext,
+  source: AudioBufferSourceNode,
+  onLevel: (level: number) => void,
+) {
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 1024;
+  source.connect(analyser).connect(context.destination);
+  const samples = new Float32Array(analyser.fftSize);
+  // Runs only while this reply plays; same scale as the microphone meter (RMS × 4).
+  const measure = () => {
+    if (playing !== source) return;
+    analyser.getFloatTimeDomainData(samples);
+    let energy = 0;
+    for (const sample of samples) energy += sample * sample;
+    onLevel(Math.min(1, Math.sqrt(energy / samples.length) * 4));
+    requestAnimationFrame(measure);
+  };
+  playing = source;
+  return new Promise<void>((resolve) => {
+    source.addEventListener("ended", () => {
+      if (playing === source) playing = undefined;
+      onLevel(0);
+      resolve();
+    });
+    source.start();
+    requestAnimationFrame(measure);
+  });
 }
 
 /** A reply with nothing to say stays silent; every other failure is shown. */

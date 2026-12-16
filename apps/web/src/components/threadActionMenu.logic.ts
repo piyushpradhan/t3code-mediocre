@@ -9,6 +9,8 @@ export type ThreadActionMenuId =
   | "popout"
   | "new-thread-on-branch"
   | "turn-into-project"
+  | "make-bot"
+  | "unmake-bot"
   | "project-settings"
   | "pin"
   | "unpin"
@@ -140,6 +142,8 @@ export interface ThreadActionMenuState {
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
+  /** Absent where Bots are not offered. */
+  readonly isBot?: boolean;
   /** Only for the open thread's menu: elsewhere these shortcuts would act on another thread. */
   readonly shortcutLabel?: (command: KeybindingCommand) => string | null;
 }
@@ -440,6 +444,13 @@ export function buildSidebarThreadMenuItems(
           },
         ]
       : []),
+    ...(state.isBot === undefined
+      ? []
+      : [
+          state.isBot
+            ? { id: "unmake-bot" as const, label: resolve(msg("Turn back into a thread")) }
+            : { id: "make-bot" as const, label: resolve(msg("Make this a bot")) },
+        ]),
   ];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canContinueElsewhere

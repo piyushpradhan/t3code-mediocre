@@ -16,7 +16,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { AudioLinesIcon, ChevronDownIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -41,6 +41,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { ProjectFavicon } from "../ProjectFavicon";
+import { Button } from "../ui/button";
+import { BotAvatar } from "../sidebar/BotAvatar";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -68,6 +70,10 @@ interface ChatHeaderProps {
   onNewThreadInProject?: (() => void) | undefined;
   onOpenProjectSettings?: (() => void) | undefined;
   onFindInThread?: ((threadRef: ScopedThreadRef) => void) | undefined;
+  /** A Bot's thread shows its avatar in place of the project crumb. */
+  botAvatarSeed?: string | undefined;
+  voiceMode?: boolean | undefined;
+  onToggleVoiceMode?: (() => void) | undefined;
 }
 
 function resolveRenameCommit(input: {
@@ -93,6 +99,9 @@ export const ChatHeader = memo(function ChatHeader({
   onNewThreadInProject,
   onOpenProjectSettings,
   onFindInThread,
+  botAvatarSeed,
+  voiceMode = false,
+  onToggleVoiceMode,
 }: ChatHeaderProps) {
   const gt = useGT();
   const projects = useProjects();
@@ -298,7 +307,11 @@ export const ChatHeader = memo(function ChatHeader({
         ariaLabel={gt`Thread breadcrumb`}
         className="flex-1 overflow-clip [overflow-clip-margin:2px]"
       >
-        {activeProject ? (
+        {botAvatarSeed !== undefined ? (
+          <WorkspaceBreadcrumbItem>
+            <BotAvatar seed={botAvatarSeed} />
+          </WorkspaceBreadcrumbItem>
+        ) : activeProject ? (
           <>
             <WorkspaceBreadcrumbItem className="shrink">
               {onNewThreadInProject === undefined ? (
@@ -448,6 +461,22 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {botAvatarSeed !== undefined && onToggleVoiceMode !== undefined ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant={voiceMode ? "secondary" : "ghost"}
+              size="icon-sm"
+              aria-pressed={voiceMode}
+              aria-label={voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}
+              onClick={onToggleVoiceMode}
+            />
+          }
+          label={voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}
+        >
+          <AudioLinesIcon />
+        </SharedTooltipTrigger>
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>
   );
