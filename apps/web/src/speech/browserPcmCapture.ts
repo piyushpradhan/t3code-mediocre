@@ -26,6 +26,8 @@ export function createBrowserPcmCapture(
   input: {
     readonly getMicrophoneId: () => string | Promise<string>;
     readonly onLevel: (level: number) => void;
+    readonly keepReplyPlayback?: () => boolean;
+    readonly onEchoCancellation?: (enabled: boolean) => void;
     readonly onError: (failure: VoiceInputFailure) => void;
   },
   prepare: (
@@ -77,7 +79,11 @@ export function createBrowserPcmCapture(
       captureSignal.throwIfAborted();
       const captured = await new Promise<MediaStream>((resolve, reject) => {
         const onAbort = () => reject(captureSignal.reason);
-        const permission = requestMicrophone(microphoneId, captureSignal);
+        const permission = requestMicrophone(
+          microphoneId,
+          captureSignal,
+          input.keepReplyPlayback?.(),
+        );
         captureSignal.addEventListener("abort", onAbort, { once: true });
         void permission.then(
           (media) => {
@@ -96,6 +102,10 @@ export function createBrowserPcmCapture(
         captureSignal.throwIfAborted();
       }
       stream = captured;
+      if (input.onEchoCancellation)
+        input.onEchoCancellation(
+          captured.getAudioTracks()[0]?.getSettings().echoCancellation === true,
+        );
       try {
         const context = new AudioContext();
         audioContext = context;

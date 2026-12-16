@@ -62,41 +62,69 @@ export function stopSpeaking() {
 export async function speak(
   environmentId: EnvironmentId,
   request: typeof EnvironmentSpeechSynthesisRequest.Type,
-  /** Plays in this window instead of the desktop panel or a toast, reporting levels until it ends. */
-  inApp?: { readonly onLevel: (level: number) => void },
+  inApp?: {
+    readonly onLevel: (level: number) => void;
+    readonly isForeground: () => boolean;
+    readonly signal: AbortSignal;
+    readonly onPlayback: (destination: "inline" | "floating") => void;
+  },
 ): Promise<void> {
+  if (inApp?.signal.aborted) return;
   stopSpeaking();
   const mine = generation;
-  const floating = inApp ? undefined : window.desktopBridge?.playVoiceReply;
-  const context = floating ? null : unlockedAudioContext();
-  const prepared = readPreparedConnection(environmentId);
-  if (!floating && !context)
+  const superseded = () => mine !== generation || inApp?.signal.aborted === true;
+  const desktop = window.desktopBridge;
+  if (!desktop?.playVoiceReply && !unlockedAudioContext())
     throw new Error("This browser hasn’t allowed audio yet. Click the page first.");
+  const prepared = readPreparedConnection(environmentId);
+  const options = inApp ? { signal: inApp.signal } : undefined;
   if (!prepared) throw new Error("The environment isn’t connected.");
   // Fetched apart from the audio so the panel can show what it says.
   const text =
     "threadId" in request
-      ? (await runEnvironmentSpeech(getEnvironmentSpokenReply(prepared, request))).text
+      ? (await runEnvironmentSpeech(getEnvironmentSpokenReply(prepared, request), options)).text
       : request.text;
-  if (mine !== generation) return;
-  const audio = await runEnvironmentSpeech(synthesizeEnvironmentSpeech(prepared, { text }));
-  if (mine !== generation) return;
+  if (superseded()) return;
+  const audio = await runEnvironmentSpeech(
+    synthesizeEnvironmentSpeech(prepared, { text }),
+    options,
+  );
+  if (superseded()) return;
   const title =
     "threadId" in request
       ? (readThreadShell(scopeThreadRef(environmentId, request.threadId))?.title ?? "")
       : "";
   if ("threadId" in request)
     lastReply = { environmentId, threadId: request.threadId, at: Date.now() };
-  if (floating) return floating({ audio, avatar: readVoiceReplyAvatar(), text, title });
-  if (!context) return;
+  const nativeFocused = inApp ? await desktop?.isAppFocused?.().catch(() => undefined) : undefined;
+  if (superseded()) return;
+  const context = unlockedAudioContext();
+  const floating =
+    inApp?.isForeground() && nativeFocused !== false && context
+      ? undefined
+      : desktop?.playVoiceReply;
+  if (floating) {
+    const stop = () => {
+      if (mine === generation) stopSpeaking();
+    };
+    inApp?.signal.addEventListener("abort", stop, { once: true });
+    inApp?.onPlayback("floating");
+    return floating({ audio, avatar: readVoiceReplyAvatar(), text, title }).finally(() =>
+      inApp?.signal.removeEventListener("abort", stop),
+    );
+  }
+  if (!context) throw new Error("This browser hasn’t allowed audio yet. Click the page first.");
   const buffer = await context.decodeAudioData(audio.slice().buffer);
-  if (mine !== generation) return;
+  if (superseded()) return;
   const source = context.createBufferSource();
   source.buffer = buffer;
-  if (inApp) return playWithLevels(context, source, inApp.onLevel);
+  if (inApp) {
+    inApp.onPlayback("inline");
+    return playWithLevels(context, source, inApp.onLevel, inApp.signal);
+  }
   source.connect(context.destination);
   const m = await getMessages();
-  if (mine !== generation) return;
+  if (superseded()) return;
   const toastId = toastManager.add({
     type: "info",
     title: m(msg("Reading reply aloud")),
@@ -120,6 +148,7 @@ function playWithLevels(
   context: AudioContext,
   source: AudioBufferSourceNode,
   onLevel: (level: number) => void,
+  signal: AbortSignal,
 ) {
   const analyser = context.createAnalyser();
   analyser.fftSize = 1024;
@@ -136,7 +165,12 @@ function playWithLevels(
   };
   playing = source;
   return new Promise<void>((resolve) => {
+    const stop = () => {
+      if (playing === source) stopSpeaking();
+    };
+    signal.addEventListener("abort", stop, { once: true });
     source.addEventListener("ended", () => {
+      signal.removeEventListener("abort", stop);
       if (playing === source) playing = undefined;
       onLevel(0);
       resolve();

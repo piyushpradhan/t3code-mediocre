@@ -55,6 +55,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DelegatedCompletionCohort,
   type OrchestrationV2DelegatedCompletionDelivery,
+  isBotThread,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2ProviderSession,
@@ -111,6 +112,7 @@ import {
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
+import { hasReviewedRun } from "./threadReview.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -5306,18 +5308,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemStatuses: ["pending", "running", "waiting"],
         },
       );
-      if (
-        command.expectedLatestRunId !== undefined &&
-        projection.runs.reduce<OrchestrationV2Run | undefined>(
-          (latest, run) => (latest === undefined || run.ordinal > latest.ordinal ? run : latest),
+      if (command.expectedLatestRunId !== undefined || command.requireReviewed) {
+        const latest = projection.runs.reduce<OrchestrationV2Run | undefined>(
+          (run, candidate) => (!run || candidate.ordinal > run.ordinal ? candidate : run),
           undefined,
-        )?.id !== command.expectedLatestRunId
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "The thread received another run before settlement.",
-        });
+        );
+        if (
+          command.expectedLatestRunId !== undefined &&
+          latest?.id !== command.expectedLatestRunId
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The thread received another run before settlement.",
+          });
+        }
+        if (command.requireReviewed && !hasReviewedRun(thread, latest)) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: "The thread can settle after the user reviews its finished result.",
+          });
+        }
       }
       const queuedMessages = yield* projectionStore
         .getMessagesById(
@@ -18177,6 +18189,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           );
         if (
           thread.settledOverride !== null ||
+          (command.requireReviewed &&
+            (thread.pinnedAt != null || thread.autoSettleDisabledAt != null)) ||
           DateTime.toEpochMillis(thread.updatedAt) > DateTime.toEpochMillis(command.snapshotAt)
         ) {
           return yield* new OrchestratorDispatchError({
@@ -18198,6 +18212,35 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
         }
         const latest = latestExecutedRun(runs);
+        if (
+          !command.requireReviewed &&
+          thread.createdBy === "agent" &&
+          latest !== null &&
+          latest.completedAt !== null &&
+          (latest.status === "completed" || latest.status === "failed") &&
+          !hasReviewedRun(thread, latest)
+        ) {
+          const first = runs.reduce<OrchestrationV2Run | undefined>(
+            (run, candidate) => (!run || candidate.ordinal < run.ordinal ? candidate : run),
+            undefined,
+          );
+          const starter =
+            first &&
+            (yield* projectionStore
+              .getRunMessage(thread.id, first.id)
+              .pipe(mapDispatchError(command)))?.senderThreadId;
+          const bot =
+            starter === undefined
+              ? null
+              : yield* projectionStore.findThread(starter).pipe(mapDispatchError(command));
+          if (bot !== null && isBotThread(bot)) {
+            return yield* new OrchestratorDispatchError({
+              commandId: command.commandId,
+              commandType: command.type,
+              cause: "The thread can settle after the user reviews its finished result.",
+            });
+          }
+        }
         // latestExecutedRun skips a continuation cancelled by another restart before it started.
         if (
           latest !== null &&
@@ -18281,6 +18324,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             type: "thread.settle",
             commandId: command.commandId,
             threadId: command.threadId,
+            ...(command.requireReviewed ? { requireReviewed: true } : {}),
             ...(command.settledAt === undefined ? {} : { settledAt: command.settledAt }),
           },
           events,

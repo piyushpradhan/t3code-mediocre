@@ -3606,6 +3606,7 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     expectedLatestRunId: Schema.optional(RunId),
+    requireReviewed: Schema.optional(Schema.Boolean),
     settledAt: Schema.optional(Schema.DateTimeUtc),
   }),
   /** Rejects changes since snapshotAt or any explicit settled override to preserve user actions. */
@@ -3614,6 +3615,7 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     snapshotAt: Schema.DateTimeUtc,
+    requireReviewed: Schema.optional(Schema.Boolean),
     settledAt: Schema.optional(Schema.DateTimeUtc),
   }),
   Schema.Struct({

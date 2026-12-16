@@ -8,7 +8,12 @@ import {
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
 import type { AnyRouter } from "@tanstack/react-router";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import {
+  isBotThread,
+  type EnvironmentId,
+  type OrchestrationV2ThreadShell,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { monitorHoldsWakeCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as Option from "effect/Option";
@@ -182,6 +187,7 @@ export function startThreadNotifications(
     state: NotificationState,
     kind: ThreadNotificationKind,
     m: MessageResolver,
+    visited: boolean,
   ) => {
     const { thread, status } = state;
     if (
@@ -198,10 +204,12 @@ export function startThreadNotifications(
       speakReplies &&
       kind === "completion" &&
       runId !== undefined &&
+      (!visited || isBotThread(thread)) &&
       !spokenRepliesHeld(environmentId, thread.id)
     ) {
       void speak(environmentId, { threadId: thread.id, runId }).catch(reportSpeechFailure);
     }
+    if (visited) return;
     const title =
       kind === "completion"
         ? m(msg("Thread completed"))
@@ -399,8 +407,14 @@ export function startThreadNotifications(
         void getMessages().then((m) => {
           if (watched.get(environmentId) !== entry) return;
           const current = entry.previous.get(threadId);
-          if (current && visitedAtMs(current.thread) <= visitedAtMs(state.thread)) {
-            present(environmentId, state, kind, m);
+          if (current) {
+            present(
+              environmentId,
+              state,
+              kind,
+              m,
+              visitedAtMs(current.thread) > visitedAtMs(state.thread),
+            );
           }
         });
       }),

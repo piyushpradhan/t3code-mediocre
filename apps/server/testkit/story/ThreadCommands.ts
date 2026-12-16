@@ -153,6 +153,7 @@ export const Thread = {
     threadId: ThreadId,
     options: {
       readonly title?: string;
+      readonly createdBy?: "user" | "agent";
       readonly modelSelection?: ModelSelection;
       readonly runtimeMode?: RuntimeMode;
       readonly interactionMode?: ProviderInteractionMode;
@@ -175,8 +176,8 @@ export const Thread = {
         interactionMode: options.interactionMode ?? "default",
         branch: options.branch ?? null,
         worktreePath: options.worktreePath ?? null,
-        createdBy: "user",
-        creationSource: "web",
+        createdBy: options.createdBy ?? "user",
+        creationSource: options.createdBy === "agent" ? "mcp" : "web",
       }),
   }),
 
@@ -448,7 +449,7 @@ export const Thread = {
 
   settle: (
     threadId: ThreadId,
-    options: { readonly expectedLatestRunIndex?: number } = {},
+    options: { readonly expectedLatestRunIndex?: number; readonly requireReviewed?: boolean } = {},
   ): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: "thread.settle",
@@ -462,6 +463,7 @@ export const Thread = {
         type: "thread.settle" as const,
         commandId: ctx.nextCommandId("settle"),
         threadId: tid,
+        ...(options.requireReviewed ? { requireReviewed: true } : {}),
         ...(expectedLatestRunId === undefined ? {} : { expectedLatestRunId }),
       };
     }),

@@ -56,7 +56,7 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { takeVoiceAutoSend, useVoiceAutoSend } from "../speech/voiceAssistant.logic";
-import { BotVoicePanel } from "./chat/BotVoicePanel";
+import { BotVoicePanel, type BotVoiceControls } from "./chat/BotVoicePanel";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import {
@@ -108,6 +108,7 @@ import {
   type MessageId,
   type ModelSelection,
   type PreviewAnnotationPayload,
+  type RunId,
   ProviderInstanceId,
   type ServerProvider,
   type OrchestrationV2ProjectedTurnItem,
@@ -1311,8 +1312,16 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadShell = serverThread;
   const botAvatarSeed =
     activeThreadShell != null && isBotThread(activeThreadShell) ? activeThreadShell.id : undefined;
-  const [voiceModeThreadKey, setVoiceModeThreadKey] = useState<string | null>(null);
-  const voiceMode = botAvatarSeed !== undefined && voiceModeThreadKey === routeThreadKey;
+  const [botView, setBotView] = useState({ threadKey: routeThreadKey, voice: true });
+  if (botView.threadKey !== routeThreadKey) setBotView({ threadKey: routeThreadKey, voice: true });
+  const voiceMode =
+    botAvatarSeed !== undefined &&
+    !embedded &&
+    (botView.threadKey !== routeThreadKey || botView.voice);
+  const [botModelPickerHost, setBotModelPickerHost] = useState<HTMLDivElement | null>(null);
+  const botVoiceControls = useRef<BotVoiceControls>(null);
+  const setVoiceMode = (voice: boolean) => setBotView({ threadKey: routeThreadKey, voice });
+  const toggleVoiceMode = useStableCallback(() => setVoiceMode(!voiceMode));
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -2270,15 +2279,15 @@ export default function ChatView(props: ChatViewProps) {
     useComposerFocus(composerRef);
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
-  const onInterrupt = async () => {
+  const onInterrupt = async (runId?: RunId) => {
     if (
       !activeThread ||
       !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
     )
-      return;
+      return false;
     const result = await interruptThreadTurn({
       environmentId,
-      input: { threadId: activeThread.id },
+      input: { threadId: activeThread.id, ...(runId === undefined ? {} : { runId }) },
     });
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
@@ -2287,6 +2296,7 @@ export default function ChatView(props: ChatViewProps) {
         thrownErrorMessage(error, messages) ?? gt`Failed to interrupt the current turn.`,
       );
     }
+    return result._tag === "Success";
   };
   const onInterruptStable = useStableCallback(onInterrupt);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
@@ -3263,6 +3273,11 @@ export default function ChatView(props: ChatViewProps) {
     setTerminalUiLaunchContext(null);
   }
 
+  const showBotVoicePanel =
+    voiceMode &&
+    !backgroundThread &&
+    pendingApprovals.length === 0 &&
+    pendingUserInputs.length === 0;
   const getShortcutContext = (target?: EventTarget | null) => {
     // Each window has its own focus: a thread pop-out's terminal and panel are in its window.
     const activeElement = ownerDocument.activeElement;
@@ -3315,6 +3330,7 @@ export default function ChatView(props: ChatViewProps) {
 
   useChatShortcuts({
     enabled: activeThreadId !== null && !backgroundThread,
+    redirectTyping: !showBotVoicePanel,
     embedded,
     composerElement: composerOverlayElement,
     keybindings,
@@ -3381,7 +3397,18 @@ export default function ChatView(props: ChatViewProps) {
         routeKind !== "draft" &&
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
+      "bot.voice.toggle": ({ event }) => {
+        if (botAvatarSeed === undefined || embedded) return false;
+        if (!event.repeat) toggleVoiceMode();
+      },
+      "bot.voice.microphone": ({ event }) =>
+        showBotVoicePanel &&
+        (event.repeat || botVoiceControls.current?.toggleMicrophone() === true),
+      "bot.voice.stop": ({ event }) =>
+        showBotVoicePanel && (event.repeat || botVoiceControls.current?.stopResponse() === true),
       "thread.stop": ({ event }) => {
+        if (showBotVoicePanel)
+          return !event.repeat && botVoiceControls.current?.stopResponse() === true;
         if (!canInterruptRunningThread) return false;
         // Leave Escape to dictation while it runs.
         if (
@@ -4145,7 +4172,8 @@ export default function ChatView(props: ChatViewProps) {
               activeProject={activeProject ?? null}
               botAvatarSeed={botAvatarSeed}
               voiceMode={voiceMode}
-              onToggleVoiceMode={() => setVoiceModeThreadKey(voiceMode ? null : routeThreadKey)}
+              botModelPickerRef={setBotModelPickerHost}
+              onToggleVoiceMode={toggleVoiceMode}
               parentThreadLink={headerParentThreadLink}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
@@ -4389,16 +4417,24 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
-                    {voiceMode && botAvatarSeed !== undefined && activeThreadRef ? (
+                    {showBotVoicePanel && botAvatarSeed !== undefined && activeThreadRef ? (
                       <BotVoicePanel
+                        key={activeThreadKey}
                         threadRef={activeThreadRef}
                         avatarSeed={botAvatarSeed}
                         latestRun={activeThreadShell?.latestRun ?? null}
-                        onExit={() => setVoiceModeThreadKey(null)}
+                        controlsRef={botVoiceControls}
+                        canSpeak={canOperateThread && !backgroundThread}
+                        keybindings={keybindings}
+                        activeRunId={
+                          canInterruptRunningThread ? (activeRuntime?.activeRunId ?? null) : null
+                        }
+                        onInterrupt={onInterruptStable}
+                        onExit={() => setVoiceMode(false)}
                       />
                     ) : null}
                     {/* Hidden, not unmounted: voice mode sends through this composer. */}
-                    <div className={voiceMode ? "hidden" : "relative"}>
+                    <div className={showBotVoicePanel ? "hidden" : "relative"}>
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
@@ -4432,6 +4468,9 @@ export default function ChatView(props: ChatViewProps) {
                             {!composerMounted ? null : (
                               <ChatComposer
                                 canOperateThread={canOperateThread}
+                                modelPickerHost={
+                                  botAvatarSeed !== undefined ? botModelPickerHost : null
+                                }
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={

@@ -77,6 +77,9 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
   { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
   { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
   { key: "mod+shift+d", command: "composer.dictation", when: "!terminalFocus" },
+  { key: "mod+alt+v", command: "bot.voice.toggle", when: "!terminalFocus && !previewFocus" },
+  { key: "mod+alt+s", command: "bot.voice.microphone", when: "!terminalFocus && !previewFocus" },
+  { key: "mod+alt+x", command: "bot.voice.stop", when: "!terminalFocus && !previewFocus" },
   // Matches the desktop's system-wide talk chord; Windows keeps Alt+Space for the window menu.
   { key: "alt+space", command: "voice.reply", when: "!terminalFocus && isMac" },
   { key: "ctrl+alt+space", command: "voice.reply", when: "!terminalFocus && !isMac" },

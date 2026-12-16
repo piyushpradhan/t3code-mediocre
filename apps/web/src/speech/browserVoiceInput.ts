@@ -42,16 +42,18 @@ export function createBrowserVoiceInputPlatform(input: {
   readonly getTranscriptionOptions: () => SpeechTranscriptionOptions;
   readonly getStatusListener?: () => ((status: EnvironmentSpeechStatus) => void) | undefined;
   readonly getStreamingEnabled: () => boolean;
+  readonly keepReplyPlayback?: () => boolean;
   /** False when the recording's editor shows no live transcript. */
   readonly getPartialText?: () => boolean;
   readonly getMicrophoneId: () => string | Promise<string>;
   readonly onLevel: (level: number) => void;
+  readonly onEchoCancellation?: (enabled: boolean) => void;
   readonly onText: (text: SpeechStreamText) => void;
   readonly onError: (failure: VoiceInputFailure) => void;
 }) {
   return createBrowserPcmCapture(input, async (options, canStream) => {
     // The microphone must not hear a reply that is still being read aloud.
-    stopSpeaking();
+    if (!input.keepReplyPlayback?.()) stopSpeaking();
     const onStatus = input.getStatusListener?.();
     const recordingOptions = input.getTranscriptionOptions();
     const streamingEnabled = input.getStreamingEnabled();
@@ -179,8 +181,10 @@ async function waitForAppleSpeech<T>(request: Promise<T>, signal: AbortSignal): 
 export function createAppleSpeechVoiceInputPlatform(input: {
   readonly hasAudioConsent: () => boolean;
   readonly getTranscriptionOptions: () => SpeechTranscriptionOptions;
+  readonly keepReplyPlayback?: () => boolean;
   readonly getMicrophoneId: () => string | Promise<string>;
   readonly onLevel: (level: number) => void;
+  readonly onEchoCancellation?: (enabled: boolean) => void;
   readonly onError: (failure: VoiceInputFailure) => void;
 }) {
   return createBrowserPcmCapture(input, async ({ signal }) => {

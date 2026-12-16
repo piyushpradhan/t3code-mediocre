@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
+  BOT_THREAD_TAG,
   EnvironmentId,
   NodeId,
   ProviderDriverKind,
@@ -8,9 +9,11 @@ import {
 } from "@t3tools/contracts";
 import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 
 import { threadShellFromProjection } from "../src/orchestration-v2/ProjectionStore.ts";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import type { CommandBuilder } from "../testkit/story/ThreadCommands.ts";
 
 describe("Spec: Thread Lifecycle (Settle and Archive)", () => {
   it.effect("rejects settling and expectedEmpty metadata claims while a run is active", () => {
@@ -35,6 +38,81 @@ describe("Spec: Thread Lifecycle (Settle and Archive)", () => {
         assert.isNotNull(p.thread.unsettledAt);
       }),
       Story.emit(Provider.turnCompleted(t1)),
+    );
+  });
+
+  it.effect("requires a review before a bot can settle completed work", () => {
+    const story = Story.make({ name: "bot-settle-after-review" });
+    const thread = Thread.ref("bot-work");
+    const settle = Thread.settle(thread, { requireReviewed: true });
+    return story(
+      Story.runningTurn(thread, "implement the request"),
+      Story.when(Thread.visit(thread)),
+      Story.advance("1 second"),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.when(settle),
+      Story.rejected("OrchestratorDispatchError", /after the user reviews/),
+      Story.when(Thread.visit(thread), Thread.markUnread(thread)),
+      Story.when(settle),
+      Story.rejected("OrchestratorDispatchError", /after the user reviews/),
+      Story.when(Thread.visit(thread), settle),
+      Story.call(Provider.unloadThread, { threadId: thread }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(thread, (p) => assert.equal(p.thread.settledOverride, "settled")),
+    );
+  });
+
+  it.effect("keeps a bot-launched result in the sidebar across automatic settlement", () => {
+    const story = Story.make({ name: "unread-bot-work-survives-sweep" });
+    const bot = Thread.ref("standing-bot");
+    const thread = Thread.ref("launched-by-bot");
+    const tag: CommandBuilder = {
+      _tag: "CommandBuilder",
+      label: "tag standing bot",
+      threadId: bot,
+      build: (ctx, threadId) =>
+        Effect.succeed({
+          type: "thread.tag.set",
+          commandId: ctx.nextCommandId("tag-bot"),
+          threadId,
+          tag: BOT_THREAD_TAG,
+          tagged: true,
+        }),
+    };
+    const autoSettle: CommandBuilder = {
+      _tag: "CommandBuilder",
+      label: "automatic settlement",
+      threadId: thread,
+      build: (ctx, threadId) =>
+        DateTime.now.pipe(
+          Effect.map((snapshotAt) => ({
+            type: "thread.auto-settle",
+            commandId: ctx.nextCommandId("auto-settle"),
+            threadId,
+            snapshotAt,
+          })),
+        ),
+    };
+    return story(
+      Story.when(Thread.create(bot), tag, Thread.create(thread, { createdBy: "agent" })),
+      Story.when(
+        Thread.send(thread, "routed work", {
+          createdBy: "agent",
+          creationSource: "mcp",
+          senderThreadId: bot,
+        }),
+      ),
+      Story.call(Provider.startTurn, { threadId: thread, text: /routed work/ }),
+      Story.succeed(Provider.startTurn),
+      Story.emit(Provider.turnRunning(thread)),
+      Story.emit(Provider.turnCompleted(thread)),
+      Story.when(autoSettle),
+      Story.rejected("OrchestratorDispatchError", /after the user reviews/),
+      Story.projection(thread, (p) => assert.isNull(p.thread.settledOverride)),
+      Story.when(Thread.visit(thread), autoSettle),
+      Story.call(Provider.unloadThread, { threadId: thread }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(thread, (p) => assert.equal(p.thread.settledOverride, "settled")),
     );
   });
 

@@ -8,6 +8,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadHtmlPreviewTheme } from "../../hooks/useHtmlRenderTheme";
+import { isDesktopAppFocused, subscribeDesktopAppFocus } from "../../lib/desktopAppFocus";
 import { getDocumentActivity, subscribeDocumentActivity } from "../../lib/documentActivity";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { useUiStateStore } from "../../uiStateStore";
@@ -42,7 +43,7 @@ function threadVisitTrackerFor(view: Window) {
   if (existing) return existing;
   const isViewed = () => {
     const activity = getDocumentActivity(view);
-    return activity.visible && activity.focused;
+    return activity.visible && activity.focused && isDesktopAppFocused();
   };
   const tracker = createThreadVisitTracker({
     threadShellAtom: (ref) => wakeAwareVisitShell(threadKey(ref)),
@@ -51,7 +52,9 @@ function threadVisitTrackerFor(view: Window) {
     markLocalVisit: (ref, visitedAt) =>
       useUiStateStore.getState().markThreadVisited(scopedThreadKey(ref), visitedAt),
     viewingAtom: Atom.make((get) => {
-      get.addFinalizer(subscribeDocumentActivity(() => get.setSelf(isViewed()), view));
+      const update = () => get.setSelf(isViewed());
+      get.addFinalizer(subscribeDocumentActivity(update, view));
+      get.addFinalizer(subscribeDesktopAppFocus(update));
       return isViewed();
     }).pipe(Atom.withLabel("document-viewed")),
   });

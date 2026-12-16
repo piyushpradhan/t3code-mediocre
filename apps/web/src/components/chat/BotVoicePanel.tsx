@@ -1,31 +1,58 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowUpIcon, MicIcon, SquareIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowUpIcon, MicIcon, MicOffIcon, SquareIcon, XIcon } from "lucide-react";
+import {
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
-import {
-  reportSpeechFailure,
-  holdSpokenReplies,
-  speak,
-  stopSpeaking,
-} from "~/speech/spokenReplies";
+import { shortcutLabelForCommand } from "~/keybindings";
+import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
+import { isDesktopAppFocused, subscribeDesktopAppFocus } from "~/lib/desktopAppFocus";
+import { useOwnerWindow } from "~/lib/ownerWindow";
+import { reportSpeechFailure, holdSpokenReplies, speak } from "~/speech/spokenReplies";
 import { useEnvironmentSpeechInput } from "~/speech/useEnvironmentSpeechInput";
 import { requestVoiceAutoSend } from "~/speech/voiceAssistant.logic";
+import { unlockNotificationAudio } from "~/threadNotifications";
 import { BotAvatar } from "../sidebar/BotAvatar";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ComposerDictationLevel } from "./ComposerSpeechButton";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { VoiceLevelLine } from "./VoiceLevelLine";
 
-// ponytail: fixed level thresholds on the RMS×4 meter; make them a setting if rooms vary too much.
 const SPEECH_LEVEL = 0.08;
-const END_OF_TURN_MS = 1300;
+const END_OF_TURN_MS = 700;
+const UNCONFIRMED_END_OF_TURN_MS = 950;
+const INTERRUPT_MS = 160;
 const LEVEL_HISTORY = 512;
 
-type Phase = "listening" | "thinking" | "speaking";
+export interface BotVoiceControls {
+  readonly toggleMicrophone: () => boolean;
+  readonly stopResponse: () => boolean;
+}
+
+const emptyUtterance = () => ({
+  firstHeardAt: null as number | null,
+  lastHeardAt: null as number | null,
+  speaking: false,
+});
+
+function isViewingWindow(view: Window) {
+  const { visible, focused } = getDocumentActivity(view);
+  return visible && focused && isDesktopAppFocused();
+}
+
+function isFinished(run: ThreadRunSummary | null) {
+  return run?.completedAt != null;
+}
 
 function createLevelFeed() {
   const history = new Float32Array(LEVEL_HISTORY);
@@ -52,124 +79,248 @@ export function BotVoicePanel({
   threadRef,
   avatarSeed,
   latestRun,
+  activeRunId,
+  canSpeak,
+  controlsRef,
+  keybindings,
+  onInterrupt,
   onExit,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly avatarSeed: string;
   readonly latestRun: ThreadRunSummary | null;
+  readonly activeRunId: RunId | null;
+  readonly canSpeak: boolean;
+  readonly controlsRef: Ref<BotVoiceControls>;
+  readonly keybindings: ResolvedKeybindingsConfig;
+  readonly onInterrupt: (runId: RunId) => Promise<boolean>;
   readonly onExit: () => void;
 }) {
   const gt = useGT();
+  const view = useOwnerWindow();
+  const viewing = useSyncExternalStore(
+    (listener) => {
+      const unsubscribeDocument = subscribeDocumentActivity(listener, view);
+      const unsubscribeDesktop = subscribeDesktopAppFocus(listener);
+      return () => {
+        unsubscribeDocument();
+        unsubscribeDesktop();
+      };
+    },
+    () => isViewingWindow(view),
+    () => false,
+  );
   const threadKey = scopedThreadKey(threadRef);
   const ownerKey = `bot-voice:${threadKey}`;
-  const [phase, setPhase] = useState<Phase>("listening");
-  // Runs that ended before the conversation opened stay silent.
-  const [answeredRunId, setAnsweredRunId] = useState(latestRun?.runId ?? null);
+  const [micEnabled, setMicEnabled] = useState(false);
+  const [seenRunId, setSeenRunId] = useState(
+    isFinished(latestRun) ? (latestRun?.runId ?? null) : null,
+  );
+  const [replyRunId, setReplyRunId] = useState<RunId | null>(null);
+  const [interruptedRunId, setInterruptedRunId] = useState<RunId | null>(null);
+  const [floatingReply, setFloatingReply] = useState(false);
   const [replyLevels] = useState(createLevelFeed);
-  const turn = useRef({ heard: false, lastHeardAt: 0 });
+  const playback = useRef(false);
+  const turn = useRef(emptyUtterance());
+  const attemptedMic = useRef(false);
+  const recordingAllowed = canSpeak && micEnabled && viewing && !floatingReply;
 
   const send = (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || !canSpeak) return;
     const drafts = useComposerDraftStore.getState();
     const typed = drafts.getComposerDraft(threadRef)?.prompt.trim() ?? "";
-    drafts.setPrompt(threadRef, typed ? `${typed}\n\n${text}` : text);
+    drafts.setPrompt(
+      threadRef,
+      typed
+        ? `${typed}
+
+${text}`
+        : text,
+    );
     requestVoiceAutoSend(threadKey);
-    setPhase("thinking");
   };
   const speech = useEnvironmentSpeechInput({
     environmentId: threadRef.environmentId,
     ownerKey,
+    presented: true,
     readsLevel: true,
+    keepReplyPlayback: true,
     readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
-    commitDraft: (text) => send(text),
+    commitDraft: send,
   });
-  const recording = speech.state.phase === "recording";
+  const { start, cancel, stop, level, preview, bindRecording } = speech;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases this exact capture when the panel is removed by shortcuts or navigation
+  useEffect(() => bindRecording().cancel, [bindRecording]);
+  const speechPhase = speech.state.phase;
+  const recording = speechPhase === "recording";
+  const midSentence = Boolean(preview?.committed || preview?.tentative);
 
-  // One start per turn: a start that only opens setup, or fails, must not retry in a loop.
-  const mic = useRef({ started: false, phase: phase, speechPhase: speech.state.phase });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the microphone open while it is your turn, and closes it while the Bot thinks or speaks
-  useEffect(() => {
-    const previous = mic.current;
-    const turnBegan = phase === "listening" && previous.phase !== "listening";
-    const recordingEnded =
-      speech.state.phase === "idle" &&
-      (previous.speechPhase === "recording" || previous.speechPhase === "transcribing");
-    if (turnBegan || recordingEnded) previous.started = false;
-    previous.phase = phase;
-    previous.speechPhase = speech.state.phase;
-    if (phase === "listening" && speech.state.phase === "idle" && speech.available) {
-      if (previous.started) return;
-      previous.started = true;
-      turn.current = { heard: false, lastHeardAt: 0 };
-      void speech.start();
-    } else if (phase !== "listening" && recording) speech.cancel();
-  }, [phase, recording, speech]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ends your turn after a pause in the microphone level
-  useEffect(() => {
-    if (phase !== "listening" || !recording) return;
-    const now = performance.now();
-    if (speech.level > SPEECH_LEVEL) turn.current = { heard: true, lastHeardAt: now };
-    else if (turn.current.heard && now - turn.current.lastHeardAt > END_OF_TURN_MS) {
-      turn.current.heard = false;
-      void speech.stop();
-    }
-  }, [phase, recording, speech]);
-
-  const runId = latestRun?.runId ?? null;
-  const runStatus = latestRun?.status;
-  const midSentence = Boolean(speech.preview?.committed || speech.preview?.tentative);
-  const canAnswer =
-    phase === "thinking" ||
-    (phase === "listening" && !midSentence && speech.state.phase !== "transcribing");
-  const ended =
-    runStatus === "completed" ||
-    runStatus === "failed" ||
-    runStatus === "interrupted" ||
-    runStatus === "cancelled";
-  if (runId !== null && runId !== answeredRunId && ended && canAnswer) {
-    setAnsweredRunId(runId);
-    setPhase(runStatus === "completed" ? "speaking" : "listening");
-  }
-  const speakingRunId = phase === "speaking" ? answeredRunId : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the finished Bot reply aloud through the audio output, then hands the turn back
-  useEffect(() => {
-    if (speakingRunId === null) return;
-    void speak(
-      threadRef.environmentId,
-      { threadId: threadRef.threadId, runId: speakingRunId },
-      { onLevel: replyLevels.push },
-    )
-      .catch(reportSpeechFailure)
-      .then(() => setPhase("listening"));
-  }, [replyLevels, speakingRunId, threadRef.environmentId, threadRef.threadId]);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns this thread's spoken replies while open, and releases the microphone and audio on close
-  useEffect(() => {
-    const release = holdSpokenReplies(threadRef.environmentId, threadRef.threadId);
-    return () => {
-      release();
-      stopSpeaking();
-    };
-  }, [threadRef.environmentId, threadRef.threadId]);
-
-  const preview = speech.preview;
-  const exit = () => {
-    speech.cancel();
-    onExit();
+  const startMicrophone = () => {
+    attemptedMic.current = true;
+    turn.current = emptyUtterance();
+    void start();
   };
-  const status =
-    phase === "speaking"
-      ? gt`Speaking`
-      : phase === "thinking" || speech.state.phase === "transcribing"
-        ? gt`Thinking…`
-        : recording
-          ? gt`Listening`
-          : speech.state.phase === "error"
-            ? (speech.state.error ?? gt`Voice input stopped.`)
-            : speech.state.phase === "preparing"
-              ? gt`Starting microphone…`
-              : gt`Tap the mic to talk`;
+  const toggleMicrophone = () => {
+    if (!canSpeak || !viewing) return false;
+    if (micEnabled && (speech.blocksSubmission || speech.setup.open)) {
+      setMicEnabled(false);
+      attemptedMic.current = false;
+      cancel();
+      return true;
+    }
+    if (!speech.available || floatingReply) return false;
+    unlockNotificationAudio();
+    setMicEnabled(true);
+    startMicrophone();
+    return true;
+  };
+  const stopResponse = (interruptActive = false) => {
+    if (replyRunId !== null) {
+      if (playback.current && attemptedMic.current && !turn.current.speaking) {
+        attemptedMic.current = false;
+        turn.current = emptyUtterance();
+        cancel();
+      }
+      setReplyRunId(null);
+      setFloatingReply(false);
+      if (!interruptActive) return true;
+    }
+    if (activeRunId === null || interruptedRunId === activeRunId) return replyRunId !== null;
+    setInterruptedRunId(activeRunId);
+    void onInterrupt(activeRunId).then((interrupted) => {
+      if (!interrupted)
+        setInterruptedRunId((current) => (current === activeRunId ? null : current));
+    });
+    return true;
+  };
+  useImperativeHandle(controlsRef, () => ({
+    toggleMicrophone,
+    stopResponse: () => stopResponse(),
+  }));
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- manages mic capture across focus and finished utterances without retrying a setup or permission failure
+  useEffect(() => {
+    if (!recordingAllowed) {
+      if (attemptedMic.current) {
+        attemptedMic.current = false;
+        turn.current = emptyUtterance();
+        cancel();
+      }
+      return;
+    }
+    if (!attemptedMic.current && speech.available && speechPhase === "idle") {
+      attemptedMic.current = true;
+      turn.current = emptyUtterance();
+      void start();
+    }
+  }, [cancel, recordingAllowed, speech.available, speechPhase, start]);
+
+  const speaking = replyRunId !== null;
+  const generating = activeRunId !== null && activeRunId !== interruptedRunId;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mic level drives interruption and end of utterance, including when batch transcription has no preview
+  useEffect(() => {
+    if (!recording || !recordingAllowed || (playback.current && !speech.echoCancelled)) return;
+    const now = performance.now();
+    const current = turn.current;
+    const replyLevel = replyLevels.history[LEVEL_HISTORY - 1] ?? 0;
+    // Chromium cancels speaker echo before metering. During playback also require sustained input
+    // above the remaining echo so a short leak from a loud syllable can't take the floor.
+    const threshold = playback.current ? Math.max(0.14, replyLevel * 0.55) : SPEECH_LEVEL;
+    if (level > threshold) {
+      current.firstHeardAt = current.firstHeardAt ?? now;
+      current.lastHeardAt = now;
+      if (!current.speaking && now - current.firstHeardAt >= INTERRUPT_MS) {
+        current.speaking = true;
+        stopResponse(true);
+      }
+      return;
+    }
+    current.firstHeardAt = null;
+    if (current.lastHeardAt === null || (!current.speaking && (speaking || generating))) return;
+    const pause =
+      preview?.committed.trim() && !preview.tentative.trim()
+        ? END_OF_TURN_MS
+        : UNCONFIRMED_END_OF_TURN_MS;
+    const timer = view.setTimeout(
+      () => {
+        turn.current = emptyUtterance();
+        attemptedMic.current = false;
+        void stop();
+      },
+      Math.max(0, pause - (now - current.lastHeardAt)),
+    );
+    return () => view.clearTimeout(timer);
+  });
+
+  if (latestRun !== null && latestRun.runId !== seenRunId && isFinished(latestRun)) {
+    setSeenRunId(latestRun.runId);
+    if (latestRun.status === "completed" && latestRun.runId !== interruptedRunId && !midSentence) {
+      setReplyRunId(latestRun.runId);
+      setFloatingReply(!viewing && window.desktopBridge?.playVoiceReply !== undefined);
+    }
+  }
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- plays the completed reply locally, or in the desktop overlay when the bot window is out of focus
+  useEffect(() => {
+    if (replyRunId === null) return;
+    const request = new AbortController();
+    const audio = speak(
+      threadRef.environmentId,
+      { threadId: threadRef.threadId, runId: replyRunId },
+      {
+        signal: request.signal,
+        isForeground: () => isViewingWindow(view),
+        onLevel: replyLevels.push,
+        onPlayback: (destination) => {
+          playback.current = destination === "inline";
+          setFloatingReply(destination === "floating");
+        },
+      },
+    );
+    void audio
+      .catch((error) => {
+        if (!request.signal.aborted) return reportSpeechFailure(error);
+      })
+      .then(() => {
+        if (request.signal.aborted) return;
+        if (playback.current && attemptedMic.current && !turn.current.speaking) {
+          attemptedMic.current = false;
+          turn.current = emptyUtterance();
+          cancel();
+        }
+        playback.current = false;
+        setFloatingReply(false);
+        setReplyRunId(null);
+      });
+    return () => {
+      playback.current = false;
+      request.abort();
+    };
+  }, [cancel, replyLevels, replyRunId, threadRef.environmentId, threadRef.threadId, view]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- owns this bot's playback while the voice panel is mounted
+  useEffect(
+    () => holdSpokenReplies(threadRef.environmentId, threadRef.threadId),
+    [threadRef.environmentId, threadRef.threadId],
+  );
+
+  const microphoneLabel =
+    micEnabled && (speech.blocksSubmission || speech.setup.open)
+      ? gt`Turn microphone off`
+      : gt`Start talking`;
+  const stopLabel = speaking ? gt`Skip` : gt`Stop response`;
+  const status = speaking
+    ? gt`Speaking`
+    : generating || speechPhase === "transcribing"
+      ? gt`Thinking…`
+      : speechPhase === "error"
+        ? (speech.state.error ?? gt`Voice input stopped.`)
+        : speechPhase === "preparing"
+          ? gt`Starting microphone…`
+          : recording
+            ? gt`Listening`
+            : gt`Tap the mic to talk`;
 
   return (
     <div
@@ -177,7 +328,7 @@ export function BotVoicePanel({
       aria-label={gt`Voice conversation`}
       className="flex flex-col items-center gap-2 pb-1"
     >
-      {preview && midSentence ? (
+      {preview && midSentence && !speaking ? (
         <p className="chat-bubble chat-bubble-sent chat-bubble-tail me-2 max-w-[80%] self-end text-sm">
           {preview.committed}
           <span className="opacity-70">{preview.tentative}</span>
@@ -185,7 +336,7 @@ export function BotVoicePanel({
       ) : null}
       <div className="flex h-9 items-center gap-2 rounded-full border bg-popover ps-1 pe-1 shadow-xs">
         <BotAvatar seed={avatarSeed} className="size-7" />
-        {phase === "speaking" ? (
+        {speaking ? (
           <VoiceLevelLine
             subscribe={replyLevels.subscribe}
             history={replyLevels.history}
@@ -198,37 +349,71 @@ export function BotVoicePanel({
         <span
           role="status"
           className={
-            phase === "speaking" || recording
+            speaking || recording
               ? "sr-only"
               : "max-w-56 truncate px-1 text-xs text-muted-foreground"
           }
         >
           {status}
         </span>
-        {phase === "speaking" ? (
-          <Button variant="ghost" size="icon-xs-pill" aria-label={gt`Skip`} onClick={stopSpeaking}>
+        {speaking || generating ? (
+          <SharedTooltipTrigger
+            label={
+              <>
+                {stopLabel} {shortcutLabelForCommand(keybindings, "bot.voice.stop")}
+              </>
+            }
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs-pill"
+                aria-label={stopLabel}
+                onClick={() => stopResponse()}
+              />
+            }
+          >
             <SquareIcon className="fill-current" />
-          </Button>
-        ) : recording ? (
-          <Button size="icon-xs-pill" aria-label={gt`Send now`} onClick={() => void speech.stop()}>
+          </SharedTooltipTrigger>
+        ) : null}
+        {recording && !speaking && !generating ? (
+          <Button
+            size="icon-xs-pill"
+            aria-label={gt`Send now`}
+            onClick={() => {
+              attemptedMic.current = false;
+              void stop();
+            }}
+          >
             <ArrowUpIcon />
           </Button>
-        ) : phase === "listening" &&
-          (speech.state.phase === "idle" || speech.state.phase === "error") ? (
-          <Button
-            variant="ghost"
-            size="icon-xs-pill"
-            aria-label={gt`Start talking`}
-            onClick={() => void speech.start()}
-          >
-            <MicIcon />
-          </Button>
         ) : null}
+        <SharedTooltipTrigger
+          label={
+            <>
+              {microphoneLabel} {shortcutLabelForCommand(keybindings, "bot.voice.microphone")}
+            </>
+          }
+          render={
+            <Button
+              variant="ghost"
+              size="icon-xs-pill"
+              aria-label={microphoneLabel}
+              aria-pressed={micEnabled && speech.blocksSubmission}
+              disabled={!canSpeak || floatingReply || !speech.available}
+              onClick={toggleMicrophone}
+            />
+          }
+        >
+          {micEnabled && speech.blocksSubmission ? <MicOffIcon /> : <MicIcon />}
+        </SharedTooltipTrigger>
         <Button
           variant="ghost"
           size="icon-xs-pill"
           aria-label={gt`End voice conversation`}
-          onClick={exit}
+          onClick={() => {
+            cancel();
+            onExit();
+          }}
         >
           <XIcon />
         </Button>

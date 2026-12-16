@@ -1149,6 +1149,8 @@ export interface DesktopBridge {
   getPathForFile: (file: File) => string;
   getClientPlatform: () => string;
   restartAudioService?: () => Promise<boolean>;
+  isAppFocused?: () => Promise<boolean>;
+  onAppFocusChanged?: (listener: (focused: boolean) => void) => () => void;
   /** Plays a spoken reply in a floating panel that shows its words beside a visualizer. */
   playVoiceReply?: (reply: {
     audio: Uint8Array;

@@ -5,15 +5,18 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SPEECH_SYNTHESIS_MAX_CHARS, VoiceReplyAvatar } from "@t3tools/contracts";
 
+import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as DesktopWindow from "../../window/DesktopWindow.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
   HIDE_VOICE_RECORDING_CHANNEL,
+  IS_APP_FOCUSED_CHANNEL,
   PLAY_VOICE_REPLY_CHANNEL,
   SHOW_VOICE_RECORDING_CHANNEL,
   STOP_VOICE_REPLY_CHANNEL,
   UPDATE_VOICE_RECORDING_CHANNEL,
+  APP_FOCUS_CHANGED_CHANNEL,
   VOICE_ASSISTANT_SHORTCUT_CHANNEL,
   VOICE_RECORDING_STOP_CHANNEL,
   VOICE_REPLY_SHORTCUT_CHANNEL,
@@ -114,6 +117,7 @@ const $=(id)=>document.getElementById(id);
 const stack=$("stack"),pill=$("pill"),bubbles=$("bubbles"),stop=$("stop");
 const ICONS=${JSON.stringify(ICONS)};
 const LINGER_MS=30000;
+let audioGeneration=0,replyEnd=Promise.resolve();
 let seq=0,level=0,playing=null,chunks=[],shown=0,lingerTimer=0,leaveTimer=0,hovering=false;
 const signal=(event)=>{document.title=++seq+":"+event};
 new ResizeObserver(()=>signal("size:"+Math.ceil(stack.getBoundingClientRect().height))).observe(stack);
@@ -133,23 +137,28 @@ if(!added)return;const first=bubbles.firstElementChild,last=bubbles.lastElementC
 const setText=(title,text)=>{$("caption").textContent=title;bubbles.replaceChildren();bubbles.removeAttribute("data-overflow");chunks=text.trim()?split(text.trim()):[];shown=0};
 const mouth=()=>[$("mouth"),$("jaw")];
 function stopAudio(quiet){
-  if(playing){const current=playing;playing=null;current.source.onended=null;try{current.source.stop()}catch{}void current.context.close();cancelAnimationFrame(current.frame)}
+  audioGeneration++;
+  if(playing){const current=playing;playing=null;current.source.onended=null;try{current.source.stop()}catch{}void current.context.close();cancelAnimationFrame(current.frame);current.resolve()}
   level=0;const [lips,jaw]=mouth();if(lips){lips.setAttribute("ry",0);jaw.setAttribute("transform","")}
   reveal(chunks.length);
   if(!quiet&&pill.dataset.mode==="reply"){setButton("close","Dismiss");linger()}
 }
 window.play=async(base64,avatar,text,title)=>{
   stopAudio(true);enter();
+  const generation=audioGeneration;
   pill.dataset.mode="reply";setText(title,text);setButton("stop","Stop reading");
   if(avatar){const image=document.createElement("img");image.src=avatar;image.alt="";$("face").replaceChildren(image)}
   const bytes=Uint8Array.from(atob(base64),(c)=>c.charCodeAt(0));
   const context=new AudioContext();
   const source=context.createBufferSource();
-  source.buffer=await context.decodeAudioData(bytes.buffer);
+  try{source.buffer=await context.decodeAudioData(bytes.buffer)}catch(error){void context.close();throw error}
+  if(generation!==audioGeneration){void context.close();return}
   const analyser=context.createAnalyser();
   analyser.fftSize=64;analyser.smoothingTimeConstant=.75;
   source.connect(analyser);analyser.connect(context.destination);
-  const current={context,source,frame:0};playing=current;
+  let resolve;
+  replyEnd=new Promise((done)=>{resolve=done});
+  const current={context,source,frame:0,resolve};playing=current;
   source.onended=()=>stopAudio();
   // Each bubble appears when the voice reaches it, estimated from its share of the characters.
   const total=chunks.reduce((sum,chunk)=>sum+chunk.length,0)||1;
@@ -169,7 +178,8 @@ window.play=async(base64,avatar,text,title)=>{
   };
   current.frame=requestAnimationFrame(draw);
 };
-window.stopReply=()=>{if(pill.dataset.mode==="reply"&&playing)stopAudio()};
+window.stopReply=()=>{if(pill.dataset.mode==="reply")stopAudio()};
+window.replyFinished=()=>replyEnd;
 window.record=(title,project,keepReply)=>{
   stopAudio(true);enter();
   if(!keepReply)setText("","");
@@ -197,9 +207,9 @@ type Panel = {
 };
 let panel: Panel | undefined;
 
-const sendToWindows = (channel: string) => {
+const sendToWindows = (channel: string, ...args: ReadonlyArray<unknown>) => {
   for (const window of Electron.BrowserWindow.getAllWindows())
-    if (!window.isDestroyed()) window.webContents.send(channel);
+    if (!window.isDestroyed()) window.webContents.send(channel, ...args);
 };
 
 function closePanel() {
@@ -325,8 +335,18 @@ const showInPanel = (
 const runIfMode = (mode: Panel["mode"], script: string) => {
   const current = panel;
   if (!current || current.mode !== mode || current.window.isDestroyed()) return;
-  current.window.webContents.executeJavaScript(script).catch(() => undefined);
+  void current.window.webContents.executeJavaScript(script).catch(() => undefined);
 };
+
+export const isAppFocused = DesktopIpc.makeIpcMethod({
+  channel: IS_APP_FOCUSED_CHANNEL,
+  payload: Schema.Void,
+  result: Schema.Boolean,
+  handler: Effect.fn("desktop.ipc.voiceReply.isAppFocused")(function* (_payload, event) {
+    if (!(yield* fromMainWindow(event))) return false;
+    return Electron.BrowserWindow.getFocusedWindow() !== null;
+  }),
+});
 
 export const playVoiceReply = DesktopIpc.makeIpcMethod({
   channel: PLAY_VOICE_REPLY_CHANNEL,
@@ -347,7 +367,16 @@ export const playVoiceReply = DesktopIpc.makeIpcMethod({
       reply.text,
       reply.title,
     ].map((arg) => JSON.stringify(arg));
-    yield* showInPanel(yield* HostProcess.Platform, "reply", () => `play(${args.join(",")})`);
+    let replyPanel: Panel | undefined;
+    yield* showInPanel(yield* HostProcess.Platform, "reply", (current) => {
+      replyPanel = current;
+      return `play(${args.join(",")})`;
+    });
+    const current = replyPanel;
+    if (!current || current.window.isDestroyed()) return;
+    yield* Effect.promise(() =>
+      current.window.webContents.executeJavaScript("replyFinished()").catch(() => undefined),
+    );
   }),
 });
 
@@ -402,7 +431,11 @@ export const stopVoiceReply = DesktopIpc.makeIpcMethod({
   payload: Schema.Void,
   result: Schema.Void,
   handler: Effect.fn("desktop.ipc.voiceReply.stop")(function* (_payload, event) {
-    if (yield* fromMainWindow(event)) runIfMode("reply", "stopReply()");
+    if (!(yield* fromMainWindow(event))) return;
+    const current = panel;
+    if (current?.mode !== "reply") return;
+    yield* Effect.promise(() => current.ready.catch(() => undefined));
+    if (panel === current) runIfMode("reply", "stopReply()");
   }),
 });
 
@@ -449,6 +482,9 @@ function createTray(platform: NodeJS.Platform, revealApp: () => void) {
  * can start from any app. The main window hides on close on macOS, so its renderer stays to record.
  */
 export const installVoiceShortcuts = Effect.fn("desktop.ipc.installVoiceShortcuts")(function* () {
+  const app = yield* ElectronApp.ElectronApp;
+  yield* app.on("browser-window-focus", () => sendToWindows(APP_FOCUS_CHANGED_CHANNEL, true));
+  yield* app.on("browser-window-blur", () => sendToWindows(APP_FOCUS_CHANGED_CHANNEL, false));
   const desktopWindow = yield* DesktopWindow.DesktopWindow;
   const platform = yield* HostProcess.Platform;
   const runFork = Effect.runForkWith(yield* Effect.context<never>());

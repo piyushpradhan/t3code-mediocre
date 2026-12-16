@@ -133,6 +133,12 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   getPathForFile: (file: File) => webUtils.getPathForFile(file),
   getClientPlatform: () => clientPlatform,
   restartAudioService: () => ipcRenderer.invoke(IpcChannels.RESTART_AUDIO_SERVICE_CHANNEL),
+  isAppFocused: () => ipcRenderer.invoke(IpcChannels.IS_APP_FOCUSED_CHANNEL),
+  onAppFocusChanged: (listener) => {
+    const handler = (_event: unknown, focused: boolean) => listener(focused);
+    ipcRenderer.on(IpcChannels.APP_FOCUS_CHANGED_CHANNEL, handler);
+    return () => ipcRenderer.removeListener(IpcChannels.APP_FOCUS_CHANGED_CHANNEL, handler);
+  },
   playVoiceReply: (reply) => ipcRenderer.invoke(IpcChannels.PLAY_VOICE_REPLY_CHANNEL, reply),
   stopVoiceReply: () => ipcRenderer.invoke(IpcChannels.STOP_VOICE_REPLY_CHANNEL),
   showVoiceRecording: (description) =>

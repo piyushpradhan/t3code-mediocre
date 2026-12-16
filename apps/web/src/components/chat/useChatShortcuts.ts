@@ -105,6 +105,7 @@ function sideChatOwnerFor(target: EventTarget | null): Element | null {
 
 interface ChatShortcutsInput {
   readonly enabled: boolean;
+  readonly redirectTyping?: boolean;
   /**
    * A side chat inside another chat handles its pane's find and queue, composer chords, and
    * the popups it portals out via a capture listener on `window`, while keeping Escape find
@@ -187,7 +188,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return cachedShortcutContext;
     };
 
-    if (!inSideChatPane && shouldTypeToFocusComposer(event)) {
+    if (input.redirectTyping !== false && !inSideChatPane && shouldTypeToFocusComposer(event)) {
       const shortcutContext = getShortcutContext();
       const claimsCiteSelection =
         (event.view?.document ?? document).querySelector(

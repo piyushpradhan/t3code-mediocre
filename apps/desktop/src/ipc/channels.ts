@@ -1,6 +1,8 @@
 export const PICK_FOLDER_CHANNEL = "desktop:pick-folder";
 export const TO_LOCAL_BACKEND_PATH_CHANNEL = "desktop:to-local-backend-path";
 export const SET_NOTIFICATION_BADGE_CHANNEL = "desktop:set-notification-badge";
+export const APP_FOCUS_CHANGED_CHANNEL = "desktop:app-focus-changed";
+export const IS_APP_FOCUSED_CHANNEL = "desktop:is-app-focused";
 export const PLAY_VOICE_REPLY_CHANNEL = "desktop:play-voice-reply";
 export const STOP_VOICE_REPLY_CHANNEL = "desktop:stop-voice-reply";
 export const SHOW_VOICE_RECORDING_CHANNEL = "desktop:show-voice-recording";

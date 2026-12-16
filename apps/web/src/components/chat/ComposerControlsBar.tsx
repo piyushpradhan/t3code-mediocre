@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { ChatComposerProps } from "./ChatComposer";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -84,6 +85,7 @@ export function ComposerControlsBar(props: {
   keybindings: ChatComposerProps["keybindings"];
   modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<AppModelOption>>;
   terminalOpen: boolean;
+  modelPickerHost?: HTMLElement | null | undefined;
   modelPickerOpen: boolean;
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
@@ -190,7 +192,7 @@ export function ComposerControlsBar(props: {
     <ComposerModelPicker
       environmentId={environmentId}
       workspaceCwd={props.workspaceCwd}
-      compact={false}
+      compact={props.modelPickerHost != null}
       isComposerOwned
       // The trigger grows away from this edge when its model or effort label changes.
       popupAlign={composerControlsCollapsed ? "start" : "end"}
@@ -199,7 +201,13 @@ export function ComposerControlsBar(props: {
       multipleModelSelections={multipleModelSelections}
       onMultipleModelSelectionsChange={onMultipleModelSelectionsChange}
       selectedModelSelection={selectedModelSelection}
-      onProviderModelSelect={onProviderModelSelect}
+      onProviderModelSelect={(instanceId, model, options) =>
+        onProviderModelSelect(
+          instanceId,
+          model,
+          props.modelPickerHost ? { focusComposer: false } : options,
+        )
+      }
       activeInstanceId={
         providerCatalogPending
           ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
@@ -215,7 +223,7 @@ export function ComposerControlsBar(props: {
       instanceEntries={providerInstanceEntries}
       keybindings={keybindings}
       modelOptionsByInstance={modelOptionsByInstance}
-      size={controlSize}
+      size={props.modelPickerHost ? "xs" : controlSize}
       triggerClassName={cn(
         "group/model-trigger",
         MODEL_TRIGGER_STATES,
@@ -251,7 +259,7 @@ export function ComposerControlsBar(props: {
       {...(onAddProvider ? { onAddProvider } : {})}
     />
   );
-  return showProviderUnavailable ? (
+  const modelControl = showProviderUnavailable ? (
     <ComposerControl
       type="button"
       disabled={!providerSetupInstanceId}
@@ -267,9 +275,16 @@ export function ComposerControlsBar(props: {
       {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     </ComposerControl>
   ) : (
+    composerModelPicker
+  );
+  const picker = props.modelPickerHost
+    ? createPortal(modelControl, props.modelPickerHost)
+    : modelControl;
+  return showProviderUnavailable ? (
+    picker
+  ) : (
     <>
-      {composerModelPicker}
-
+      {picker}
       <>
         {restingBlockDefs.map((def, index) => {
           const hidden = index >= restingBlockDefs.length - restingHiddenBlockCount;

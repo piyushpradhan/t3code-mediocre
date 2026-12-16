@@ -73,6 +73,7 @@ interface ChatHeaderProps {
   /** A Bot's thread shows its avatar in place of the project crumb. */
   botAvatarSeed?: string | undefined;
   voiceMode?: boolean | undefined;
+  botModelPickerRef?: ((element: HTMLDivElement | null) => void) | undefined;
   onToggleVoiceMode?: (() => void) | undefined;
 }
 
@@ -102,6 +103,7 @@ export const ChatHeader = memo(function ChatHeader({
   botAvatarSeed,
   voiceMode = false,
   onToggleVoiceMode,
+  botModelPickerRef,
 }: ChatHeaderProps) {
   const gt = useGT();
   const projects = useProjects();
@@ -462,20 +464,28 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {botAvatarSeed !== undefined && onToggleVoiceMode !== undefined ? (
-        <SharedTooltipTrigger
-          render={
-            <Button
-              variant={voiceMode ? "secondary" : "ghost"}
-              size="icon-sm"
-              aria-pressed={voiceMode}
-              aria-label={voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}
-              onClick={onToggleVoiceMode}
-            />
-          }
-          label={voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}
-        >
-          <AudioLinesIcon />
-        </SharedTooltipTrigger>
+        <div className="flex min-w-0 shrink-0 items-center gap-1 [-webkit-app-region:no-drag]">
+          <div ref={botModelPickerRef} className="min-w-0" />
+          <SharedTooltipTrigger
+            render={
+              <Button
+                variant={voiceMode ? "secondary" : "ghost"}
+                size="icon-sm"
+                aria-pressed={voiceMode}
+                aria-label={voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}
+                onClick={onToggleVoiceMode}
+              />
+            }
+            label={
+              <>
+                {voiceMode ? gt`End voice conversation` : gt`Talk to this bot`}{" "}
+                {shortcutLabelForCommand(keybindings, "bot.voice.toggle")}
+              </>
+            }
+          >
+            <AudioLinesIcon />
+          </SharedTooltipTrigger>
+        </div>
       ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
     </div>

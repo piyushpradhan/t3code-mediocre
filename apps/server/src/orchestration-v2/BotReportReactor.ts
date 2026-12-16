@@ -3,6 +3,8 @@ import {
   isBotThread,
   MessageId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2Run,
+  type OrchestrationV2AppThread,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -11,8 +13,11 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import { forkParked } from "../serverActivation.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { hasReviewedRun } from "./threadReview.ts";
+import { isAutoSettlementCandidate, isSnoozed } from "./ThreadSettlementService.ts";
 
 /** Hidden per-turn context for a Bot thread; the routing rules a Bot follows on every request. */
 export const BOT_TURN_CONTEXT = [
@@ -32,13 +37,77 @@ export class BotReportReactor extends Context.Service<
   }
 >()("t3/orchestration-v2/BotReportReactor") {}
 
+export function reviewedBotRun<
+  R extends Pick<OrchestrationV2Run, "ordinal" | "status" | "completedAt">,
+>(
+  thread: Pick<
+    OrchestrationV2AppThread,
+    "lastVisitedAt" | "settledOverride" | "archivedAt" | "pinnedAt"
+  >,
+  runs: ReadonlyArray<R>,
+) {
+  if (thread.settledOverride !== null || thread.archivedAt !== null || thread.pinnedAt != null)
+    return undefined;
+  let first: R | undefined;
+  let latest: R | undefined;
+  for (const run of runs) {
+    if (first === undefined || run.ordinal < first.ordinal) first = run;
+    if (latest === undefined || run.ordinal > latest.ordinal) latest = run;
+  }
+  if (first === undefined || latest?.status !== "completed" || !hasReviewedRun(thread, latest))
+    return undefined;
+  return { first, latest };
+}
+
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
+  const terminals = yield* TerminalManager.TerminalManager;
+
+  // Settles a thread the Bot started once the user has seen its result.
+  const settleReviewed = Effect.fnUntraced(function* (
+    event: Extract<OrchestrationV2DomainEvent, { type: "thread.visit-recorded" }>,
+  ) {
+    const { threadId } = event;
+    const shell = yield* engine.getThreadShell(threadId);
+    const now = event.occurredAt.epochMilliseconds;
+    if (
+      shell?.createdBy !== "agent" ||
+      shell.latestRunCompletedAt == null ||
+      shell.lastVisitedAt == null ||
+      shell.lastVisitedAt.epochMilliseconds < shell.latestRunCompletedAt.epochMilliseconds ||
+      !isAutoSettlementCandidate(shell, now) ||
+      isSnoozed(shell, now)
+    )
+      return;
+    const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
+    const reviewed = reviewedBotRun(thread, runs);
+    if (reviewed === undefined) return;
+    const { first, latest } = reviewed;
+    const started = (yield* projections.getRunMessage(threadId, first.id))?.senderThreadId;
+    if (started === undefined || started === threadId) return;
+    // A later message of the user's own means they have taken the thread over.
+    if (
+      first.id !== latest.id &&
+      (yield* projections.getRunMessage(threadId, latest.id))?.senderThreadId !== started
+    )
+      return;
+    const bot = yield* projections.findThread(started);
+    if (bot === null || !isBotThread(bot) || bot.deletedAt !== null) return;
+    if (yield* terminals.hasActiveSubprocess({ threadId })) return;
+    yield* engine.dispatch({
+      type: "thread.auto-settle",
+      commandId: CommandId.make(`server:bot-settle:${threadId}:${latest.id}:${event.id}`),
+      threadId,
+      snapshotAt: thread.updatedAt,
+      requireReviewed: true,
+    });
+  });
 
   // A Bot routes work with t3_thread_send or t3_thread_launch, which stamp it as the sender.
   const handle: BotReportReactor["Service"]["handle"] = Effect.fnUntraced(
     function* (event) {
+      if (event.type === "thread.visit-recorded") return yield* settleReviewed(event);
       if (event.type !== "run.updated") return;
       const run = event.payload;
       if (run.status !== "completed" && run.status !== "failed") return;
@@ -88,7 +157,7 @@ const make = Effect.gen(function* () {
     (effect, event) =>
       effect.pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("reporting routed work to a bot failed", {
+          Effect.logWarning("following up on a bot thread failed", {
             threadId: event.threadId,
             cause,
           }),

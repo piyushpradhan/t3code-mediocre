@@ -121,6 +121,7 @@ type HookInput = {
   readonly allowDraftEdits?: boolean;
   /** True for editors that draw the microphone level from this hook; each level re-renders them. */
   readonly readsLevel?: boolean | undefined;
+  readonly keepReplyPlayback?: boolean | undefined;
   /** False keeps the transcript off the cleanup provider even when cleanup is on; the model test uses it. */
   readonly cleanup?: boolean | undefined;
   readonly waitForDraft?: VoiceInputTarget["waitForDraft"];
@@ -196,7 +197,7 @@ export function useVoiceTranscriptionDestination() {
 }
 
 const selectPreview = (activity: VoiceInputSessionActivity) => activity.preview;
-const selectLevel = (activity: VoiceInputSessionActivity) => activity.level;
+const selectMeter = (activity: VoiceInputSessionActivity) => activity;
 
 export function useEnvironmentSpeechInput(input: HookInput) {
   const m = useStableCallback(useMessages());
@@ -256,10 +257,10 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     input.ownerKey,
     selectPreview,
   );
-  const level = useVoiceInputSessionActivity(
+  const { level, echoCancelled } = useVoiceInputSessionActivity(
     input.readsLevel ? session : null,
     input.ownerKey,
-    selectLevel,
+    selectMeter,
   );
   const state = owns ? snapshot.state : IDLE_VOICE_STATE;
   const retryingDictation =
@@ -407,6 +408,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     const live = () => mountedRef.current && latestRef.current.input.ownerKey === owner;
     return {
       ownerKey: owner,
+      keepReplyPlayback: latestRef.current.input.keepReplyPlayback,
       attachRecording: rawAudio
         ? async (uri, { signal }) => {
             const response = await fetch(uri, { signal });
@@ -757,6 +759,7 @@ export function useEnvironmentSpeechInput(input: HookInput) {
     state,
     preview: state.phase === "recording" || state.phase === "transcribing" ? preview : null,
     level,
+    ...(input.keepReplyPlayback ? { echoCancelled } : {}),
     recordingStartedAt: owns ? snapshot.recordingStartedAt : null,
     draftHadText: owns && snapshot.draftHadText,
     preparing: state.phase === "preparing",

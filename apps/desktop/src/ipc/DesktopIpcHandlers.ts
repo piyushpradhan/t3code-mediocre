@@ -12,6 +12,7 @@ import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import {
   hideVoiceRecording,
   installVoiceShortcuts,
+  isAppFocused,
   playVoiceReply,
   showVoiceRecording,
   stopVoiceReply,
@@ -138,6 +139,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
 
   yield* ipc.handle(startFileDrag);
   yield* ipc.handle(restartAudioService);
+  yield* ipc.handle(isAppFocused);
   yield* ipc.handle(playVoiceReply);
   yield* ipc.handle(stopVoiceReply);
   yield* ipc.handle(showVoiceRecording);
