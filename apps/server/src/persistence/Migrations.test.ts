@@ -135,7 +135,7 @@ describe("runMigrations", () => {
 
   it.effect.each([
     86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
-    122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148,
+    122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148, 150,
   ])("upgrades a fork database that recorded products as migration %i", (forkId) =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -167,6 +167,31 @@ describe("runMigrations", () => {
       const failure = yield* Effect.flip(runMigrations());
       assert.equal(failure._tag, "MigrationError");
       assert.include(failure.message, `${newerMigrationId}_NewerV2Migration`);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("seeks one webhook task's claimed deliveries in delivery order", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      const rows = yield* sql<{ readonly detail: string }>`
+        EXPLAIN QUERY PLAN
+        SELECT delivery_id, task_json, request_json, state FROM scheduled_task_webhook_pending
+        WHERE task_id = 'task' AND state IN ('dispatching', 'running', 'completed', 'failed')
+        ORDER BY due_at, rowid LIMIT 1
+      `;
+      const details = rows.map((row) => row.detail);
+      assert.isTrue(
+        details.some(
+          (detail) =>
+            detail.includes("idx_webhook_pending_task_due") && detail.includes("task_id=?"),
+        ),
+        details.join("\n"),
+      );
+      assert.isFalse(
+        details.some((detail) => detail.includes("TEMP B-TREE")),
+        details.join("\n"),
+      );
     }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
   );
 
