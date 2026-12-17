@@ -56,7 +56,14 @@ import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { takeVoiceAutoSend, useVoiceAutoSend } from "../speech/voiceAssistant.logic";
-import { BotVoicePanel, type BotVoiceControls } from "./chat/BotVoicePanel";
+import {
+  arriveAtBot,
+  botVoiceControls,
+  closeBotVoice,
+  openBotVoice,
+  setBotVoiceSlot,
+  useBotVoiceSession,
+} from "../speech/botVoiceSession";
 import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import {
@@ -98,6 +105,7 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
+  botAvatarSeed as seedBotAvatar,
   isBotThread,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
@@ -1311,17 +1319,26 @@ export default function ChatView(props: ChatViewProps) {
   const browserAvailable = isPreviewSupportedInRuntime() || activeEnvironmentServerBrowser;
   const activeThreadShell = serverThread;
   const botAvatarSeed =
-    activeThreadShell != null && isBotThread(activeThreadShell) ? activeThreadShell.id : undefined;
-  const [botView, setBotView] = useState({ threadKey: routeThreadKey, voice: true });
-  if (botView.threadKey !== routeThreadKey) setBotView({ threadKey: routeThreadKey, voice: true });
+    activeThreadShell != null && isBotThread(activeThreadShell)
+      ? seedBotAvatar(activeThreadShell)
+      : undefined;
+  const botVoiceSession = useBotVoiceSession();
   const voiceMode =
     botAvatarSeed !== undefined &&
     !embedded &&
-    (botView.threadKey !== routeThreadKey || botView.voice);
+    botVoiceSession !== null &&
+    activeThreadKey !== null &&
+    scopedThreadKey(botVoiceSession) === activeThreadKey;
   const [botModelPickerHost, setBotModelPickerHost] = useState<HTMLDivElement | null>(null);
-  const botVoiceControls = useRef<BotVoiceControls>(null);
-  const setVoiceMode = (voice: boolean) => setBotView({ threadKey: routeThreadKey, voice });
-  const toggleVoiceMode = useStableCallback(() => setVoiceMode(!voiceMode));
+  const isBotRoute = botAvatarSeed !== undefined && !embedded && activeThreadRef !== null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opening a Bot starts its app-wide voice conversation, which outlives this view
+  useEffect(() => {
+    if (isBotRoute && activeThreadRef) arriveAtBot(activeThreadRef);
+  }, [activeThreadRef, isBotRoute]);
+  const toggleVoiceMode = useStableCallback(() => {
+    if (voiceMode) closeBotVoice();
+    else if (activeThreadRef) openBotVoice(activeThreadRef);
+  });
   const limitRecoveryRun =
     serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
       ? (activeThreadShell?.latestRun ?? null)
@@ -3398,14 +3415,21 @@ export default function ChatView(props: ChatViewProps) {
         composerRef.current?.isCaretAtStart() === true &&
         queuedRunsControlRef.current?.editLatest(event.repeat) === true,
       "bot.voice.toggle": ({ event }) => {
-        if (botAvatarSeed === undefined || embedded) return false;
-        if (!event.repeat) toggleVoiceMode();
+        if (embedded) return false;
+        if (botAvatarSeed !== undefined) {
+          if (!event.repeat) toggleVoiceMode();
+          return;
+        }
+        // Elsewhere the shortcut ends the Bot conversation that followed the user here.
+        if (botVoiceSession === null) return false;
+        if (!event.repeat) closeBotVoice();
       },
       "bot.voice.microphone": ({ event }) =>
-        showBotVoicePanel &&
+        botVoiceSession !== null &&
         (event.repeat || botVoiceControls.current?.toggleMicrophone() === true),
       "bot.voice.stop": ({ event }) =>
-        showBotVoicePanel && (event.repeat || botVoiceControls.current?.stopResponse() === true),
+        botVoiceSession !== null &&
+        (event.repeat || botVoiceControls.current?.stopResponse() === true),
       "thread.stop": ({ event }) => {
         if (showBotVoicePanel)
           return !event.repeat && botVoiceControls.current?.stopResponse() === true;
@@ -4417,23 +4441,8 @@ export default function ChatView(props: ChatViewProps) {
                     }
                   >
                     <ChildThreadApprovals threadRef={activeThreadRef} />
-                    {showBotVoicePanel && botAvatarSeed !== undefined && activeThreadRef ? (
-                      <BotVoicePanel
-                        key={activeThreadKey}
-                        threadRef={activeThreadRef}
-                        avatarSeed={botAvatarSeed}
-                        latestRun={activeThreadShell?.latestRun ?? null}
-                        controlsRef={botVoiceControls}
-                        canSpeak={canOperateThread && !backgroundThread}
-                        keybindings={keybindings}
-                        activeRunId={
-                          canInterruptRunningThread ? (activeRuntime?.activeRunId ?? null) : null
-                        }
-                        onInterrupt={onInterruptStable}
-                        onExit={() => setVoiceMode(false)}
-                      />
-                    ) : null}
-                    {/* Hidden, not unmounted: voice mode sends through this composer. */}
+                    {showBotVoicePanel ? <div ref={setBotVoiceSlot} /> : null}
+                    {/* Hidden, not unmounted: keeps the typed draft while voice mode is on. */}
                     <div className={showBotVoicePanel ? "hidden" : "relative"}>
                       <ComposerSurface.Shell contextRow={showComposerContextStrip}>
                         <ComposerSurface.Host

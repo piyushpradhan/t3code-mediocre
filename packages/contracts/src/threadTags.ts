@@ -22,3 +22,15 @@ export const BOT_THREAD_TAG = "t3-bot";
 
 export const isBotThread = (thread: { readonly tags?: ReadonlyArray<string> | undefined }) =>
   thread.tags?.includes(BOT_THREAD_TAG) === true;
+
+/** A Bot's chosen avatar, as a tag so every device shows the same face. */
+export const BOT_AVATAR_TAG_PREFIX = "t3-bot-avatar:";
+
+export const botAvatarTag = (thread: { readonly tags?: ReadonlyArray<string> | undefined }) =>
+  thread.tags?.find((tag) => tag.startsWith(BOT_AVATAR_TAG_PREFIX));
+
+/** The seed a Bot's generated avatar is drawn from: its chosen one, else its id. */
+export const botAvatarSeed = (thread: {
+  readonly id: string;
+  readonly tags?: ReadonlyArray<string> | undefined;
+}) => botAvatarTag(thread)?.slice(BOT_AVATAR_TAG_PREFIX.length) || thread.id;

@@ -25,6 +25,17 @@ const avatarUri = (seed: string) => {
   return uri;
 };
 
+/** The avatar as a PNG data URI, the only image the desktop reply panel accepts. */
+export async function botAvatarPng(seed: string) {
+  const image = new Image();
+  image.src = await avatarUri(seed);
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  canvas.getContext("2d")?.drawImage(image, 0, 0, 128, 128);
+  return canvas.toDataURL("image/png");
+}
+
 function BotAvatarImage({ seed, className }: BotAvatarProps) {
   return (
     <img

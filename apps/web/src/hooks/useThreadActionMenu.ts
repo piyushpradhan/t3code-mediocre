@@ -17,7 +17,9 @@ import {
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import {
   AuthOrchestrationOperateScope,
+  BOT_AVATAR_TAG_PREFIX,
   BOT_THREAD_TAG,
+  botAvatarTag,
   isBotThread,
   type ScopedThreadRef,
   type ThreadId,
@@ -380,6 +382,25 @@ export function useThreadActionMenu(input: {
           });
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             failureToast(m(msg("Could not update the bot")), squashAtomCommandFailure(result), m);
+          }
+          return;
+        }
+        case "change-bot-avatar": {
+          // A fresh seed draws another Open Peeps face; the old choice is dropped after.
+          const previous = botAvatarTag(thread);
+          const next = `${BOT_AVATAR_TAG_PREFIX}${Math.random().toString(36).slice(2, 10)}`;
+          for (const [tag, tagged] of [
+            [next, true],
+            ...(previous === undefined ? [] : [[previous, false] as const]),
+          ] as const) {
+            const result = await setThreadTag({
+              environmentId: threadRef.environmentId,
+              input: { threadId: threadRef.threadId, tag, tagged },
+            });
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              failureToast(m(msg("Could not update the bot")), squashAtomCommandFailure(result), m);
+              return;
+            }
           }
           return;
         }

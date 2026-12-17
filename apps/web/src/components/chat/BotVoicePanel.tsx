@@ -3,23 +3,14 @@ import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import type { ResolvedKeybindingsConfig, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, MicIcon, MicOffIcon, SquareIcon, XIcon } from "lucide-react";
-import {
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 
-import { useComposerDraftStore } from "~/composerDraftStore";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
 import { isDesktopAppFocused, subscribeDesktopAppFocus } from "~/lib/desktopAppFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { reportSpeechFailure, holdSpokenReplies, speak } from "~/speech/spokenReplies";
 import { useEnvironmentSpeechInput } from "~/speech/useEnvironmentSpeechInput";
-import { requestVoiceAutoSend } from "~/speech/voiceAssistant.logic";
 import { unlockNotificationAudio } from "~/threadNotifications";
 import { BotAvatar } from "../sidebar/BotAvatar";
 import { Button } from "../ui/button";
@@ -83,6 +74,7 @@ export function BotVoicePanel({
   canSpeak,
   controlsRef,
   keybindings,
+  onSend,
   onInterrupt,
   onExit,
 }: {
@@ -91,8 +83,9 @@ export function BotVoicePanel({
   readonly latestRun: ThreadRunSummary | null;
   readonly activeRunId: RunId | null;
   readonly canSpeak: boolean;
-  readonly controlsRef: Ref<BotVoiceControls>;
+  readonly controlsRef: { current: BotVoiceControls | null };
   readonly keybindings: ResolvedKeybindingsConfig;
+  readonly onSend: (text: string) => void;
   readonly onInterrupt: (runId: RunId) => Promise<boolean>;
   readonly onExit: () => void;
 }) {
@@ -126,18 +119,7 @@ export function BotVoicePanel({
   const recordingAllowed = canSpeak && micEnabled && viewing && !floatingReply;
 
   const send = (text: string) => {
-    if (!text.trim() || !canSpeak) return;
-    const drafts = useComposerDraftStore.getState();
-    const typed = drafts.getComposerDraft(threadRef)?.prompt.trim() ?? "";
-    drafts.setPrompt(
-      threadRef,
-      typed
-        ? `${typed}
-
-${text}`
-        : text,
-    );
-    requestVoiceAutoSend(threadKey);
+    if (text.trim() && canSpeak) onSend(text);
   };
   const speech = useEnvironmentSpeechInput({
     environmentId: threadRef.environmentId,

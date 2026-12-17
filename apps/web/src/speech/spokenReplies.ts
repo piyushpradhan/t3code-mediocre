@@ -12,7 +12,9 @@ import {
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 
+import { botAvatarPng } from "../components/sidebar/BotAvatar";
 import { toastManager } from "../components/ui/toast";
+import { botAvatarSeed, isBotThread } from "@t3tools/contracts";
 import { readThreadShell } from "../state/entities";
 import { readPreparedConnection } from "../state/session";
 import { unlockedAudioContext } from "../threadNotifications";
@@ -55,6 +57,23 @@ export function stopSpeaking() {
   void window.desktopBridge?.stopVoiceReply?.().catch(() => undefined);
 }
 
+// Replies take turns: one that arrives while another plays waits for it instead of cutting it off.
+// stopSpeaking (Stop, or talking over a reply) drops the waiting ones too.
+let queue: Promise<unknown> = Promise.resolve();
+
+/** A short, quiet tone before each reply: higher for a Bot, lower for a thread it routed to. */
+function playSourceCue(context: AudioContext, bot: boolean) {
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  tone.frequency.value = bot ? 880 : 520;
+  gain.gain.setValueAtTime(0.03, context.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.09);
+  tone.connect(gain).connect(context.destination);
+  tone.start();
+  tone.stop(context.currentTime + 0.09);
+  return new Promise<void>((resolve) => tone.addEventListener("ended", () => resolve()));
+}
+
 /**
  * Reads text, or a run's reply, aloud through the environment's speech server, replacing whatever
  * is playing. Rejects when the audio cannot be produced or played.
@@ -70,7 +89,6 @@ export async function speak(
   },
 ): Promise<void> {
   if (inApp?.signal.aborted) return;
-  stopSpeaking();
   const mine = generation;
   const superseded = () => mine !== generation || inApp?.signal.aborted === true;
   const desktop = window.desktopBridge;
@@ -90,58 +108,75 @@ export async function speak(
     options,
   );
   if (superseded()) return;
-  const title =
-    "threadId" in request
-      ? (readThreadShell(scopeThreadRef(environmentId, request.threadId))?.title ?? "")
-      : "";
-  if ("threadId" in request)
-    lastReply = { environmentId, threadId: request.threadId, at: Date.now() };
-  const nativeFocused = inApp ? await desktop?.isAppFocused?.().catch(() => undefined) : undefined;
-  if (superseded()) return;
-  const context = unlockedAudioContext();
-  const floating =
-    inApp?.isForeground() && nativeFocused !== false && context
-      ? undefined
-      : desktop?.playVoiceReply;
-  if (floating) {
-    const stop = () => {
-      if (mine === generation) stopSpeaking();
-    };
-    inApp?.signal.addEventListener("abort", stop, { once: true });
-    inApp?.onPlayback("floating");
-    return floating({ audio, avatar: readVoiceReplyAvatar(), text, title }).finally(() =>
-      inApp?.signal.removeEventListener("abort", stop),
-    );
+  const shell =
+    "threadId" in request ? readThreadShell(scopeThreadRef(environmentId, request.threadId)) : null;
+  const bot = shell != null && isBotThread(shell);
+  const avatar = bot
+    ? await botAvatarPng(botAvatarSeed(shell)).catch(() => null)
+    : readVoiceReplyAvatar();
+  const turn = queue.then(() => play());
+  queue = turn.catch(() => undefined);
+  return turn;
+
+  async function play(): Promise<void> {
+    if (superseded()) return;
+    const title = shell?.title ?? "";
+    if ("threadId" in request)
+      lastReply = { environmentId, threadId: request.threadId, at: Date.now() };
+    const nativeFocused = inApp
+      ? await desktop?.isAppFocused?.().catch(() => undefined)
+      : undefined;
+    if (superseded()) return;
+    const context = unlockedAudioContext();
+    if (context) await playSourceCue(context, bot);
+    if (superseded()) return;
+    const floating =
+      inApp?.isForeground() && nativeFocused !== false && context
+        ? undefined
+        : desktop?.playVoiceReply;
+    if (floating) {
+      const stop = () => {
+        if (mine === generation) stopSpeaking();
+      };
+      inApp?.signal.addEventListener("abort", stop, { once: true });
+      inApp?.onPlayback("floating");
+      return floating({ audio, avatar, text, title }).finally(() =>
+        inApp?.signal.removeEventListener("abort", stop),
+      );
+    }
+    if (!context) throw new Error("This browser hasn’t allowed audio yet. Click the page first.");
+    const buffer = await context.decodeAudioData(audio.slice().buffer);
+    if (superseded()) return;
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    if (inApp) {
+      inApp.onPlayback("inline");
+      return playWithLevels(context, source, inApp.onLevel, inApp.signal);
+    }
+    source.connect(context.destination);
+    const m = await getMessages();
+    if (superseded()) return;
+    const toastId = toastManager.add({
+      type: "info",
+      title: m(msg("Reading reply aloud")),
+      description: text,
+      timeout: 0,
+      actionProps: {
+        children: m(msg({ context: "verb, stops audio playback" })`Stop`),
+        onClick: stopSpeaking,
+      },
+      data: { hideCopyButton: true },
+    });
+    source.addEventListener("ended", () => {
+      toastManager.close(toastId);
+      if (playing === source) playing = undefined;
+    });
+    playing = source;
+    return new Promise<void>((resolve) => {
+      source.addEventListener("ended", () => resolve());
+      source.start();
+    });
   }
-  if (!context) throw new Error("This browser hasn’t allowed audio yet. Click the page first.");
-  const buffer = await context.decodeAudioData(audio.slice().buffer);
-  if (superseded()) return;
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  if (inApp) {
-    inApp.onPlayback("inline");
-    return playWithLevels(context, source, inApp.onLevel, inApp.signal);
-  }
-  source.connect(context.destination);
-  const m = await getMessages();
-  if (superseded()) return;
-  const toastId = toastManager.add({
-    type: "info",
-    title: m(msg("Reading reply aloud")),
-    description: text,
-    timeout: 0,
-    actionProps: {
-      children: m(msg({ context: "verb, stops audio playback" })`Stop`),
-      onClick: stopSpeaking,
-    },
-    data: { hideCopyButton: true },
-  });
-  source.addEventListener("ended", () => {
-    toastManager.close(toastId);
-    if (playing === source) playing = undefined;
-  });
-  playing = source;
-  source.start();
 }
 
 function playWithLevels(

@@ -5,6 +5,7 @@ import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtim
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   BOT_THREAD_TAG,
+  botAvatarSeed,
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
   type ScopedThreadRef,
@@ -86,7 +87,7 @@ export function SidebarBots({
                     })
                   }
                 >
-                  <BotAvatar seed={bot.id} />
+                  <BotAvatar seed={botAvatarSeed(bot)} />
                   <span className="min-w-0 flex-1 truncate">{bot.title}</span>
                   {bot.runtime?.activeRunId == null ? null : (
                     <Spinner size="sm" className="shrink-0" />

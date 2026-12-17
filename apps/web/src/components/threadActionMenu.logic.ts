@@ -11,6 +11,7 @@ export type ThreadActionMenuId =
   | "turn-into-project"
   | "make-bot"
   | "unmake-bot"
+  | "change-bot-avatar"
   | "project-settings"
   | "pin"
   | "unpin"
@@ -446,11 +447,12 @@ export function buildSidebarThreadMenuItems(
       : []),
     ...(state.isBot === undefined
       ? []
-      : [
-          state.isBot
-            ? { id: "unmake-bot" as const, label: resolve(msg("Turn back into a thread")) }
-            : { id: "make-bot" as const, label: resolve(msg("Make this a bot")) },
-        ]),
+      : state.isBot
+        ? [
+            { id: "change-bot-avatar" as const, label: resolve(msg("Change avatar")) },
+            { id: "unmake-bot" as const, label: resolve(msg("Turn back into a thread")) },
+          ]
+        : [{ id: "make-bot" as const, label: resolve(msg("Make this a bot")) }]),
   ];
   const handOff: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canContinueElsewhere
@@ -664,6 +666,18 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    ...(state.isBot === undefined
+      ? []
+      : state.isBot
+        ? [
+            {
+              id: "change-bot-avatar" as const,
+              label: resolve(msg("Change avatar")),
+              icon: "refresh-cw",
+            },
+            { id: "unmake-bot" as const, label: resolve(msg("Turn back into a thread")) },
+          ]
+        : [{ id: "make-bot" as const, label: resolve(msg("Make this a bot")) }]),
     ...(state.supports.autoSettleOptOut
       ? [
           {

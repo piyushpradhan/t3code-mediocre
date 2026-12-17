@@ -8,6 +8,7 @@ import {
   isSecretReference,
   type ServerSettingsError,
   SpokenReplyError,
+  isBotThread,
 } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
@@ -108,15 +109,18 @@ export const layer = Layer.effect(
         messageRoles: ["assistant", "user"],
         messageRunIds: [request.runId],
       });
+      // A Bot speaks for work it routes, so the threads it starts or messages stay quiet.
+      const asked = messages.findLast((message) => message.role === "user");
+      if (asked?.createdBy === "agent" && asked.senderThreadId !== undefined) {
+        const sender = yield* threads.getThreadShell(asked.senderThreadId);
+        if (sender !== null && isBotThread(sender)) return "";
+      }
       const reply =
         messages.findLast(
           (message) =>
             message.role === "assistant" && !message.workflowScript && message.text.trim(),
         )?.text ?? "";
-      const text = yield* replyGist(
-        reply,
-        messages.findLast((message) => message.role === "user")?.text ?? "",
-      ).pipe(
+      const text = yield* replyGist(reply, asked?.text ?? "").pipe(
         Effect.orElseSucceed(() => spokenReplyText(speakableText(reply, RUN_BRIEF_MAX_CHARS))),
       );
       // Clients speak this text back, so it must fit a synthesis request.
