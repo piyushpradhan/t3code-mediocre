@@ -38,6 +38,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
@@ -58,21 +59,38 @@ export function SidebarBots({
   const navigate = useNavigate();
   const [expanded, setExpanded] = useLocalStorage(BOTS_EXPANDED_KEY, true, Schema.Boolean);
   const [creating, setCreating] = useState(false);
+  const newBotLabel = gt`New bot`;
   const routeKey = routeThreadRef === null ? null : scopedThreadKey(routeThreadRef);
   return (
     <div className="mb-1">
-      <CollapsibleSectionHeader
-        expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        accessory={
-          bots.length > 0 ? (
-            <span className="font-normal tabular-nums">{bots.length}</span>
-          ) : undefined
-        }
-      >
-        <T>Bots</T>
-      </CollapsibleSectionHeader>
-      {expanded ? (
+      <div className="flex items-center pe-2">
+        <CollapsibleSectionHeader
+          expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          accessory={
+            bots.length > 0 ? (
+              <span className="font-normal tabular-nums">{bots.length}</span>
+            ) : undefined
+          }
+        >
+          <T>Bots</T>
+        </CollapsibleSectionHeader>
+        <SharedTooltipTrigger
+          label={newBotLabel}
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={newBotLabel}
+              aria-haspopup="dialog"
+              onClick={() => setCreating(true)}
+            />
+          }
+        >
+          <PlusIcon aria-hidden />
+        </SharedTooltipTrigger>
+      </div>
+      {expanded && bots.length > 0 ? (
         <SidebarMenu>
           {bots.map((bot) => {
             const ref = scopeThreadRef(bot.environmentId, bot.id);
@@ -96,12 +114,6 @@ export function SidebarBots({
               </SidebarMenuItem>
             );
           })}
-          <SidebarMenuItem>
-            <SidebarMenuButton onClick={() => setCreating(true)}>
-              <PlusIcon />
-              <span>{gt`New bot`}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
       ) : null}
       <NewBotDialog open={creating} onOpenChange={setCreating} />
