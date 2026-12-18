@@ -485,6 +485,8 @@ function subscribe(listener: () => void): () => void {
       window.removeEventListener("storage", handleStorageChange);
       unsubscribeBackground();
     };
+    // Changes made while nothing listened (e.g. since first paint) fired no event.
+    applyTheme(readSnapshot(), { suppressTransitions: true });
   }
 
   return () => {
