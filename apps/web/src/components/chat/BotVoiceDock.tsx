@@ -83,6 +83,8 @@ function BotVoiceSession({
             message: { messageId: newMessageId(), role: "user", text, attachments: [] },
             runtimeMode: shell.runtimeMode,
             interactionMode: shell.interactionMode,
+            // Steers a running turn; with none left (it finished meanwhile) it starts a follow-up.
+            dispatchMode: "steer",
           },
         })
       }

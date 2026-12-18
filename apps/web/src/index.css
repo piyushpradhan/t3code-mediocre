@@ -802,6 +802,23 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* Stepped and paused off screen or under reduced motion, so the dots never repaint every frame. */
+@utility bot-typing-dot {
+  opacity: 0.35;
+  animation: bot-typing 1.2s steps(6) infinite;
+  animation-play-state: var(--visible-animation-state, paused);
+}
+
+@keyframes bot-typing {
+  30% {
+    opacity: 0.85;
+  }
+  60%,
+  100% {
+    opacity: 0.35;
+  }
+}
+
 @utility visible-animate-spin {
   animation: var(--animate-spin);
   animation-play-state: var(--visible-animation-state, paused);

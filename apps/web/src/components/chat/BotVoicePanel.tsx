@@ -9,7 +9,13 @@ import { shortcutLabelForCommand } from "~/keybindings";
 import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
 import { isDesktopAppFocused, subscribeDesktopAppFocus } from "~/lib/desktopAppFocus";
 import { useOwnerWindow } from "~/lib/ownerWindow";
-import { reportSpeechFailure, holdSpokenReplies, speak } from "~/speech/spokenReplies";
+import {
+  holdSpokenReplies,
+  pauseSpeaking,
+  reportSpeechFailure,
+  resumeSpeaking,
+  speak,
+} from "~/speech/spokenReplies";
 import { useEnvironmentSpeechInput } from "~/speech/useEnvironmentSpeechInput";
 import { unlockNotificationAudio } from "~/threadNotifications";
 import { BotAvatar } from "../sidebar/BotAvatar";
@@ -119,7 +125,11 @@ export function BotVoicePanel({
   const recordingAllowed = canSpeak && micEnabled && viewing && !floatingReply;
 
   const send = (text: string) => {
-    if (text.trim() && canSpeak) onSend(text);
+    if (!text.trim() || !canSpeak) return resumeSpeaking();
+    // The reply held while they spoke is superseded by what they said.
+    setReplyRunId(null);
+    setFloatingReply(false);
+    onSend(text);
   };
   const speech = useEnvironmentSpeechInput({
     environmentId: threadRef.environmentId,
@@ -156,7 +166,7 @@ export function BotVoicePanel({
     startMicrophone();
     return true;
   };
-  const stopResponse = (interruptActive = false) => {
+  const stopResponse = () => {
     if (replyRunId !== null) {
       if (playback.current && attemptedMic.current && !turn.current.speaking) {
         attemptedMic.current = false;
@@ -165,9 +175,9 @@ export function BotVoicePanel({
       }
       setReplyRunId(null);
       setFloatingReply(false);
-      if (!interruptActive) return true;
+      return true;
     }
-    if (activeRunId === null || interruptedRunId === activeRunId) return replyRunId !== null;
+    if (activeRunId === null || interruptedRunId === activeRunId) return false;
     setInterruptedRunId(activeRunId);
     void onInterrupt(activeRunId).then((interrupted) => {
       if (!interrupted)
@@ -177,7 +187,7 @@ export function BotVoicePanel({
   };
   useImperativeHandle(controlsRef, () => ({
     toggleMicrophone,
-    stopResponse: () => stopResponse(),
+    stopResponse,
   }));
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- manages mic capture across focus and finished utterances without retrying a setup or permission failure
@@ -212,10 +222,10 @@ export function BotVoicePanel({
     if (level > threshold) {
       current.firstHeardAt = current.firstHeardAt ?? now;
       current.lastHeardAt = now;
-      if (!current.speaking && now - current.firstHeardAt >= INTERRUPT_MS) {
-        current.speaking = true;
-        stopResponse(true);
-      }
+      // Talking over the bot holds its reply and leaves its turn running: what they say steers it.
+      if (!current.speaking && now - current.firstHeardAt >= INTERRUPT_MS) current.speaking = true;
+      // Also catches a reply whose audio only started once they were already talking.
+      if (current.speaking && playback.current) pauseSpeaking();
       return;
     }
     current.firstHeardAt = null;
@@ -234,6 +244,17 @@ export function BotVoicePanel({
     );
     return () => view.clearTimeout(timer);
   });
+
+  // A capture that failed lets the held reply finish; one that held no words also keeps listening.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- recovers the capture loop from a transient no-speech result instead of stopping on it
+  useEffect(() => {
+    if (speechPhase !== "error") return;
+    resumeSpeaking();
+    if (speech.state.errorCode !== "no-speech") return;
+    turn.current = emptyUtterance();
+    attemptedMic.current = false;
+    cancel();
+  }, [cancel, speech.state.errorCode, speechPhase]);
 
   if (latestRun !== null && latestRun.runId !== seenRunId && isFinished(latestRun)) {
     setSeenRunId(latestRun.runId);

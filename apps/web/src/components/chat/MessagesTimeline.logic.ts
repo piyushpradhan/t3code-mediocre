@@ -2969,9 +2969,11 @@ export function botChatRows(rows: ReadonlyArray<MessagesTimelineRow>): Array<Mes
         : timelineRowIsOwnUserMessage(row)
           ? "user"
           : null;
-  const kept = rows.filter(
-    (row) => side(row) !== null || row.kind === "thinking" || row.kind === "working",
-  );
+  // The working row becomes a typing bubble, so it sits under the reply it is writing.
+  const kept = [
+    ...rows.filter((row) => side(row) !== null || row.kind === "thinking"),
+    ...rows.filter((row) => row.kind === "working"),
+  ];
   return kept.map((row, index) => {
     const own = side(row);
     if (own === null || row.kind !== "message") return row;

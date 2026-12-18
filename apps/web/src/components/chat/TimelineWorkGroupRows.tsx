@@ -396,11 +396,12 @@ export function WorkDisclosure({
 }
 
 export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
-  const { onToggleWorkGroup } = use(TimelineRowCtx);
+  const { onToggleWorkGroup, botAvatarSeed } = use(TimelineRowCtx);
   const { isCompacting, isPreparingWorktree, backgroundWorktreeSetup } =
     use(TimelineRowActivityCtx);
   const compacting = row.compacting === true || isCompacting;
   const shimmer = isPreparingWorktree || compacting;
+  if (botAvatarSeed !== undefined && !shimmer && !row.agents) return <BotTypingRow />;
   const label = isPreparingWorktree ? (
     <T>Setting up worktree…</T>
   ) : compacting ? (
@@ -440,6 +441,29 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
         {backgroundWorktreeSetup ? (
           <BackgroundWorktreeSetupChip snapshot={backgroundWorktreeSetup} />
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** A Bot's turn in progress, shown as a typing bubble in place of the elapsed timer. */
+function BotTypingRow() {
+  const gt = useGT();
+  return (
+    <div className="px-1 py-0.5 ps-2.5">
+      <div
+        role="status"
+        aria-label={gt`Bot is working on your message`}
+        ref={observeVisibleAnimation}
+        className="chat-bubble chat-bubble-received chat-bubble-tail inline-flex h-9 items-center gap-1"
+      >
+        {[0, 1, 2].map((dot) => (
+          <span
+            key={dot}
+            className="bot-typing-dot size-1.5 rounded-full bg-current"
+            style={{ animationDelay: `${dot * 200}ms` }}
+          />
+        ))}
       </div>
     </div>
   );

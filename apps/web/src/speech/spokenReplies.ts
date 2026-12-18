@@ -54,7 +54,25 @@ export function stopSpeaking() {
   generation += 1;
   playing?.stop();
   playing = undefined;
+  resumeSpeaking();
   void window.desktopBridge?.stopVoiceReply?.().catch(() => undefined);
+}
+
+// Held apart from unlockedAudioContext, which reports a suspended context as locked.
+let paused: AudioContext | undefined;
+
+/** Holds the reply playing in the app while the user talks over it. */
+export function pauseSpeaking() {
+  const context = unlockedAudioContext();
+  if (!playing || !context) return;
+  paused = context;
+  void context.suspend().catch(() => undefined);
+}
+
+/** Continues a held reply; a stopped one ends as it resumes. */
+export function resumeSpeaking() {
+  void paused?.resume().catch(() => undefined);
+  paused = undefined;
 }
 
 // Replies take turns: one that arrives while another plays waits for it instead of cutting it off.
