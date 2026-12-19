@@ -484,8 +484,14 @@ const migrationEntries = [
   [165, "ProviderTurnUsageIndex", () => import("./Migrations/165_ProviderTurnUsageIndex.ts")],
   [
     166,
+    "PendingMergeBackTransferIndex",
+    () => import("./Migrations/166_PendingMergeBackTransferIndex.ts"),
+  ],
+  [167, "RemoteDelegatedTaskIndex", () => import("./Migrations/167_RemoteDelegatedTaskIndex.ts")],
+  [
+    168,
     "ProjectionProjectsProductMembers",
-    () => import("./Migrations/166_ProjectionProjectsProductMembers.ts"),
+    () => import("./Migrations/168_ProjectionProjectsProductMembers.ts"),
   ],
 ] as const;
 
@@ -566,7 +572,7 @@ type MigrationRow = { readonly id: number; readonly name: string };
 const forkProductMigrationIds = new Set([
   86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
   122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148, 150, 152,
-  155, 161, 162, 164, 165,
+  155, 161, 162, 164, 165, 166,
 ]);
 
 // A track switch is safe only when this build knows the recorded V2 history. Older
