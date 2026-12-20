@@ -2,9 +2,10 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
 import type { ResolvedKeybindingsConfig, RunId, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowUpIcon, MicIcon, MicOffIcon, SquareIcon, XIcon } from "lucide-react";
+import { ArrowUpIcon, MicIcon, MicOffIcon, RepeatIcon, SquareIcon, XIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 
+import { updateClientSettings, useClientSettings } from "~/hooks/useSettings";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { getDocumentActivity, subscribeDocumentActivity } from "~/lib/documentActivity";
 import { isDesktopAppFocused, subscribeDesktopAppFocus } from "~/lib/desktopAppFocus";
@@ -29,6 +30,8 @@ const SPEECH_LEVEL = 0.08;
 const END_OF_TURN_MS = 700;
 const UNCONFIRMED_END_OF_TURN_MS = 950;
 const INTERRUPT_MS = 160;
+// Matches the dictation shortcut: a press held this long ends the recording on release.
+const HOLD_MS = 300;
 const LEVEL_HISTORY = 512;
 
 export interface BotVoiceControls {
@@ -122,7 +125,10 @@ export function BotVoicePanel({
   const playback = useRef(false);
   const turn = useRef(emptyUtterance());
   const attemptedMic = useRef(false);
-  const recordingAllowed = canSpeak && micEnabled && viewing && !floatingReply;
+  const releasePress = useRef<(() => void) | null>(null);
+  const continuous = useClientSettings((settings) => settings.botVoiceContinuous);
+  const pressMode = useClientSettings((settings) => settings.voiceShortcutMode);
+  const recordingAllowed = canSpeak && (micEnabled || !continuous) && viewing && !floatingReply;
 
   const send = (text: string) => {
     if (!text.trim() || !canSpeak) return resumeSpeaking();
@@ -166,6 +172,51 @@ export function BotVoicePanel({
     startMicrophone();
     return true;
   };
+  // Manual mode: a tap starts or stops (and sends) a recording; a hold records until release,
+  // following the dictation shortcut setting. Returns the release, or null when nothing started.
+  const pressMicrophone = () => {
+    if (!canSpeak || !viewing || !speech.available) return null;
+    if (recording) {
+      void stop();
+      return null;
+    }
+    if (speechPhase !== "idle" && speechPhase !== "error") return null;
+    unlockNotificationAudio();
+    if (playback.current) pauseSpeaking();
+    attemptedMic.current = true;
+    // A deliberate press holds the floor, so a reply ending meanwhile keeps this recording.
+    turn.current = { ...emptyUtterance(), speaking: true };
+    const startedAt = performance.now();
+    const starting = start();
+    const capture = bindRecording();
+    return () => {
+      const held = performance.now() - startedAt >= HOLD_MS;
+      if (pressMode === "hold" || (pressMode === "auto" && held))
+        void starting.then(() => capture.stop());
+    };
+  };
+  const pressMicrophoneKey = () => {
+    if (!canSpeak || !viewing) return false;
+    const release = pressMicrophone();
+    if (release === null) return true;
+    // macOS can drop the letter's keyup while Command is held, so any key or blur releases.
+    const end = () => {
+      view.removeEventListener("keyup", end, true);
+      view.removeEventListener("blur", end);
+      release();
+    };
+    view.addEventListener("keyup", end, true);
+    view.addEventListener("blur", end);
+    return true;
+  };
+  const setContinuous = (next: boolean) => {
+    attemptedMic.current = false;
+    turn.current = emptyUtterance();
+    cancel();
+    resumeSpeaking();
+    setMicEnabled(next);
+    void updateClientSettings({ botVoiceContinuous: next });
+  };
   const stopResponse = () => {
     if (replyRunId !== null) {
       if (playback.current && attemptedMic.current && !turn.current.speaking) {
@@ -186,7 +237,7 @@ export function BotVoicePanel({
     return true;
   };
   useImperativeHandle(controlsRef, () => ({
-    toggleMicrophone,
+    toggleMicrophone: continuous ? toggleMicrophone : pressMicrophoneKey,
     stopResponse,
   }));
 
@@ -200,19 +251,20 @@ export function BotVoicePanel({
       }
       return;
     }
-    if (!attemptedMic.current && speech.available && speechPhase === "idle") {
+    if (continuous && !attemptedMic.current && speech.available && speechPhase === "idle") {
       attemptedMic.current = true;
       turn.current = emptyUtterance();
       void start();
     }
-  }, [cancel, recordingAllowed, speech.available, speechPhase, start]);
+  }, [cancel, continuous, recordingAllowed, speech.available, speechPhase, start]);
 
   const speaking = replyRunId !== null;
   const generating = activeRunId !== null && activeRunId !== interruptedRunId;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mic level drives interruption and end of utterance, including when batch transcription has no preview
   useEffect(() => {
-    if (!recording || !recordingAllowed || (playback.current && !speech.echoCancelled)) return;
+    if (!continuous || !recording || !recordingAllowed) return;
+    if (playback.current && !speech.echoCancelled) return;
     const now = performance.now();
     const current = turn.current;
     const replyLevel = replyLevels.history[LEVEL_HISTORY - 1] ?? 0;
@@ -322,8 +374,29 @@ export function BotVoicePanel({
         : speechPhase === "preparing"
           ? gt`Starting microphone…`
           : recording
-            ? gt`Listening`
-            : gt`Tap the mic to talk`;
+            ? continuous
+              ? gt`Listening`
+              : gt`Recording`
+            : continuous
+              ? gt`Tap the mic to talk`
+              : gt`Hold or tap the mic to talk`;
+  const manualMicLabel = recording ? gt`Stop and send` : gt`Hold or tap to talk`;
+  // A held reply gives way to the mic meter while they record over it.
+  const showReplyLevel = speaking && (continuous || !recording);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape discards a manual recording before the window's own Escape shortcuts see it
+  useEffect(() => {
+    if (continuous || !recording) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      cancel();
+      resumeSpeaking();
+    };
+    view.addEventListener("keydown", onKeyDown, true);
+    return () => view.removeEventListener("keydown", onKeyDown, true);
+  }, [cancel, continuous, recording, view]);
 
   return (
     <div
@@ -339,7 +412,7 @@ export function BotVoicePanel({
       ) : null}
       <div className="flex h-9 items-center gap-2 rounded-full border bg-popover ps-1 pe-1 shadow-xs">
         <BotAvatar seed={avatarSeed} className="size-7" />
-        {speaking ? (
+        {showReplyLevel ? (
           <VoiceLevelLine
             subscribe={replyLevels.subscribe}
             history={replyLevels.history}
@@ -352,7 +425,7 @@ export function BotVoicePanel({
         <span
           role="status"
           className={
-            speaking || recording
+            showReplyLevel || recording
               ? "sr-only"
               : "max-w-56 truncate px-1 text-xs text-muted-foreground"
           }
@@ -378,7 +451,7 @@ export function BotVoicePanel({
             <SquareIcon className="fill-current" />
           </SharedTooltipTrigger>
         ) : null}
-        {recording && !speaking && !generating ? (
+        {continuous && recording && !speaking && !generating ? (
           <Button
             size="icon-xs-pill"
             aria-label={gt`Send now`}
@@ -390,24 +463,78 @@ export function BotVoicePanel({
             <ArrowUpIcon />
           </Button>
         ) : null}
+        {continuous ? (
+          <SharedTooltipTrigger
+            label={
+              <>
+                {microphoneLabel} {shortcutLabelForCommand(keybindings, "bot.voice.microphone")}
+              </>
+            }
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs-pill"
+                aria-label={microphoneLabel}
+                aria-pressed={micEnabled && speech.blocksSubmission}
+                disabled={!canSpeak || floatingReply || !speech.available}
+                onClick={toggleMicrophone}
+              />
+            }
+          >
+            {micEnabled && speech.blocksSubmission ? <MicOffIcon /> : <MicIcon />}
+          </SharedTooltipTrigger>
+        ) : (
+          <SharedTooltipTrigger
+            label={
+              <>
+                {manualMicLabel} {shortcutLabelForCommand(keybindings, "bot.voice.microphone")}
+                {recording ? <> · {gt`Esc to discard`}</> : null}
+              </>
+            }
+            render={
+              <Button
+                variant={recording ? "destructive" : "ghost"}
+                size="icon-xs-pill"
+                aria-label={manualMicLabel}
+                aria-pressed={recording}
+                disabled={!canSpeak || floatingReply || !speech.available}
+                onPointerDown={(event) => {
+                  if (event.button !== 0) return;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  releasePress.current = pressMicrophone();
+                }}
+                onPointerUp={() => {
+                  releasePress.current?.();
+                  releasePress.current = null;
+                }}
+                onPointerCancel={() => {
+                  releasePress.current?.();
+                  releasePress.current = null;
+                }}
+                // Keyboard activation (Enter or Space) has no pointer: treat it as a tap.
+                onClick={(event) => {
+                  if (event.detail === 0) pressMicrophone();
+                }}
+              />
+            }
+          >
+            <MicIcon />
+          </SharedTooltipTrigger>
+        )}
         <SharedTooltipTrigger
-          label={
-            <>
-              {microphoneLabel} {shortcutLabelForCommand(keybindings, "bot.voice.microphone")}
-            </>
-          }
+          label={continuous ? gt`Continuous listening: on` : gt`Continuous listening: off`}
           render={
             <Button
-              variant="ghost"
+              variant={continuous ? "ghost" : "ghost-muted"}
               size="icon-xs-pill"
-              aria-label={microphoneLabel}
-              aria-pressed={micEnabled && speech.blocksSubmission}
-              disabled={!canSpeak || floatingReply || !speech.available}
-              onClick={toggleMicrophone}
+              aria-label={gt`Continuous listening`}
+              aria-pressed={continuous}
+              disabled={!canSpeak}
+              onClick={() => setContinuous(!continuous)}
             />
           }
         >
-          {micEnabled && speech.blocksSubmission ? <MicOffIcon /> : <MicIcon />}
+          <RepeatIcon />
         </SharedTooltipTrigger>
         <Button
           variant="ghost"

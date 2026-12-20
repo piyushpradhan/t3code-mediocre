@@ -2041,6 +2041,20 @@ export function VoiceSettingsPanel() {
                 </Select>
               }
             />
+            <SettingsRow
+              {...setting("bot-voice-continuous")}
+              title={gt`Continuous Bot conversation`}
+              description={gt`Bots listen again after each reply. Off, you hold or tap the mic to talk, like the dictation shortcut.`}
+              control={
+                <Switch
+                  aria-label={gt`Continuous Bot conversation`}
+                  checked={settings.botVoiceContinuous}
+                  onCheckedChange={(checked) =>
+                    void updateClientSettings({ botVoiceContinuous: checked })
+                  }
+                />
+              }
+            />
           </AdvancedGroup>
           <AdvancedGroup title={gt`Recognition`}>
             {model?.supportsTranslation ? (

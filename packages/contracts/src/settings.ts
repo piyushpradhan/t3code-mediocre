@@ -630,6 +630,8 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
   voiceShortcutMode: VoiceShortcutMode.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
+  // Off: a Bot conversation records only while the mic is held or toggled on, as dictation does.
+  botVoiceContinuous: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   voiceAssistantEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   voiceAssistantMemoryInstructions: Schema.String.pipe(
     Schema.withDecodingDefault(

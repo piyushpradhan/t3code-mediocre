@@ -736,6 +736,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("voice assistant notion instructions context")],
   },
   {
+    id: "bot-voice-continuous",
+    title: msg("Continuous Bot conversation"),
+    to: "/settings/voice",
+    searchTerms: [msg("bot voice talk listen hands-free push to talk hold mic")],
+  },
+  {
     id: "dictation-shortcut-mode",
     title: msg("Dictation shortcut"),
     to: "/settings/voice",
