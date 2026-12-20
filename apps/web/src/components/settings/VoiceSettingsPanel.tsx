@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { VoiceReplyAvatarSettings } from "./VoiceReplyAvatarSettings";
+import { speechLanguageLabel } from "@t3tools/client-runtime/speech-model-search";
 import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -137,7 +138,7 @@ import {
   orderSpeechLanguages,
   useSpeechModelSizeFormatter,
 } from "./SpeechModelComparison";
-import { languageLabel, SpeechLanguageSelect } from "./SpeechLanguageSelect";
+import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
 import { filterSpeechModels, type SpeechModelSort } from "./speechModelBrowser";
 import { AdvancedSettings, useAdvancedSettingsOpen } from "./AdvancedSettings";
 import { ModelCatalogToolbar } from "./ModelCatalogToolbar";
@@ -302,7 +303,7 @@ function ModelCard(props: ModelCardProps) {
                   ]
                 : model.benchmark
                   ? []
-                  : [languageLabel(model.languages[0] ?? "", locale)]),
+                  : [speechLanguageLabel(model.languages[0] ?? "", locale)]),
               formatSize(model.size),
             ]}
           />
@@ -1264,6 +1265,7 @@ function SpeechModelBrowser(props: {
     models,
     {
       search,
+      locale,
       languages: selectedLanguages,
       downloadedOnly,
       sort,
@@ -1305,7 +1307,7 @@ function SpeechModelBrowser(props: {
         sortLabels={sortLabels}
         sortMenuLabel={(value) =>
           value === "accuracy"
-            ? gt`Most accurate in ${{ language: languageLabel(accuracyLanguage, locale) }}`
+            ? gt`Most accurate in ${{ language: speechLanguageLabel(accuracyLanguage, locale) }}`
             : sortLabels[value]
         }
         onSort={setSort}
