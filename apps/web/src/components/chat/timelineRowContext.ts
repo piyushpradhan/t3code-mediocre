@@ -68,6 +68,8 @@ export interface TimelineRowSharedState {
   windowsHost?: boolean;
   /** Set in a Bot's thread: replies render as chat bubbles under this avatar seed. */
   botAvatarSeed?: string | undefined;
+  /** The host's `windowsDrivePaths` capability; on `false` a prose `C:\x` is read aloud as written. */
+  windowsDrivePaths?: boolean | undefined;
   skills: ReadonlyArray<ProviderMentionSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;
