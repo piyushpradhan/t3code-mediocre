@@ -19,12 +19,14 @@ import {
   AuthOrchestrationOperateScope,
   BOT_AVATAR_TAG_PREFIX,
   BOT_THREAD_TAG,
+  botAvatarSeed,
   botAvatarTag,
   isBotThread,
   type ScopedThreadRef,
   type ThreadId,
   type ContextMenuSource,
 } from "@t3tools/contracts";
+import { parsePixelFace, pixelFaceSeed, randomPixelFace } from "../components/sidebar/botFaces";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
 
@@ -383,9 +385,13 @@ export function useThreadActionMenu(input: {
           return;
         }
         case "change-bot-avatar": {
-          // A fresh seed draws another Open Peeps face; the old choice is dropped after.
+          // A fresh seed draws another face of the same kind; the old choice is dropped after.
           const previous = botAvatarTag(thread);
-          const next = `${BOT_AVATAR_TAG_PREFIX}${Math.random().toString(36).slice(2, 10)}`;
+          const next = `${BOT_AVATAR_TAG_PREFIX}${
+            parsePixelFace(botAvatarSeed(thread)) === null
+              ? Math.random().toString(36).slice(2, 10)
+              : pixelFaceSeed(randomPixelFace())
+          }`;
           for (const [tag, tagged] of [
             [next, true],
             ...(previous === undefined ? [] : [[previous, false] as const]),

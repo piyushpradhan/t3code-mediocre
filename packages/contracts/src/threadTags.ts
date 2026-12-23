@@ -34,3 +34,14 @@ export const botAvatarSeed = (thread: {
   readonly id: string;
   readonly tags?: ReadonlyArray<string> | undefined;
 }) => botAvatarTag(thread)?.slice(BOT_AVATAR_TAG_PREFIX.length) || thread.id;
+
+/** Marks a thread a Bot routed work to, with the Bot's thread id, so it shows under that Bot. */
+export const BOT_CREW_TAG_PREFIX = "t3-bot-crew:";
+
+export const botCrewTag = (botThreadId: string) => `${BOT_CREW_TAG_PREFIX}${botThreadId}`;
+
+/** The Bot a thread works for, if any. */
+export const botCrewOf = (thread: { readonly tags?: ReadonlyArray<string> | undefined }) =>
+  thread.tags
+    ?.find((tag) => tag.startsWith(BOT_CREW_TAG_PREFIX))
+    ?.slice(BOT_CREW_TAG_PREFIX.length);

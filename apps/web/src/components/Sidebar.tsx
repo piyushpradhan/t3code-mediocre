@@ -274,6 +274,7 @@ import {
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
 import { SidebarBots } from "./sidebar/SidebarBots";
+import { botCrews } from "./sidebar/bots.logic";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1251,8 +1252,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const botThreads = threads.filter((thread) => thread.archivedAt === null && isBotThread(thread));
+  const botCrewsByKey = botCrews(
+    botThreads,
+    threads,
+    // oxlint-disable-next-line react/purity -- A snooze that ends shows again on the next thread update; no clock tick re-renders the sidebar for it.
+    new Date().toISOString(),
+  );
+  // A Bot's open threads list under it, so the chat list leaves them out. Search still finds them.
+  const crewKeys = new Set(
+    [...botCrewsByKey.values()].flat().map((thread) => threadShellKey(thread)),
+  );
   const threadsWithoutBots =
-    botThreads.length === 0 ? threads : threads.filter((thread) => !isBotThread(thread));
+    botThreads.length === 0
+      ? threads
+      : threads.filter((thread) => !isBotThread(thread) && !crewKeys.has(threadShellKey(thread)));
   const listedThreads =
     promotingDraftThreadKeys.length === 0
       ? threadsWithoutBots
@@ -3820,7 +3833,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           {showThreadList ? (
-            <SidebarBots bots={botThreads} routeThreadRef={routeThreadRef} />
+            <SidebarBots bots={botThreads} crews={botCrewsByKey} routeThreadRef={routeThreadRef} />
           ) : null}
           {showRecentSearches ? (
             <>

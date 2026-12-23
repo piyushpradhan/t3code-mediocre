@@ -4,22 +4,25 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  BOT_AVATAR_TAG_PREFIX,
   BOT_THREAD_TAG,
   botAvatarSeed,
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
+  type ProjectIconColor,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages, msg } from "gt-react";
-import { PlusIcon } from "lucide-react";
+import { T, useGT, useMessages, msg, part, plural } from "gt-react";
+import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useContext, useState } from "react";
 import * as Schema from "effect/Schema";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useScratchProject } from "~/hooks/useScratchProject";
-import { newThreadId } from "~/lib/utils";
+import { cn, newMessageId, newThreadId } from "~/lib/utils";
+import { PROJECT_ICON_COLORS } from "~/projectIconColors";
 import { resolveProjectDefaultProviderModelSelection } from "~/providerInstances";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 import { environmentServerConfigsAtom } from "~/state/server";
@@ -39,28 +42,78 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
-import { Spinner } from "../ui/spinner";
+import {
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+} from "../ui/sidebar";
+import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
+import { ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { useUiStateStore } from "../../uiStateStore";
+import { resolveThreadLastVisitedAt } from "../Sidebar.logic";
 import { BotAvatar } from "./BotAvatar";
+import { BotCard, BotPresenceBadge } from "./BotCard";
+import { FACES, pixelFaceSeed, randomPixelFace } from "./botFaces";
+import { BOT_STARTERS, botJobMessage, type BotStarter } from "./botStarters";
+import { lastActivityOf, moodOf, threadPresence, urgentPresence } from "./bots.logic";
 
 const BOTS_EXPANDED_KEY = "t3code:sidebar-bots-expanded:v1";
+const BOT_CREW_COLLAPSED_KEY = "t3code:sidebar-bot-crew-collapsed:v1";
 const BOT_NAME_MAX_LENGTH = 80;
+const BOT_JOB_MAX_LENGTH = 2000;
+
+type Thread = EnvironmentThreadShell;
+
+const CollapsedCrews = Schema.Array(Schema.String);
+
+const threadKeyOf = (thread: Thread) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 /** Standing conversations that route work to other threads; see BotReportReactor on the server. */
 export function SidebarBots({
   bots,
+  crews,
   routeThreadRef,
 }: {
-  readonly bots: ReadonlyArray<EnvironmentThreadShell>;
+  readonly bots: ReadonlyArray<Thread>;
+  /** The open threads each Bot routed work to, by the Bot's key. */
+  readonly crews: ReadonlyMap<string, ReadonlyArray<Thread>>;
   readonly routeThreadRef: ScopedThreadRef | null;
 }) {
   const gt = useGT();
   const navigate = useNavigate();
   const [expanded, setExpanded] = useLocalStorage(BOTS_EXPANDED_KEY, true, Schema.Boolean);
+  const [collapsedCrews, setCollapsedCrews] = useLocalStorage(
+    BOT_CREW_COLLAPSED_KEY,
+    [],
+    CollapsedCrews,
+  );
   const [creating, setCreating] = useState(false);
+  const localVisits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  // oxlint-disable-next-line react/purity -- Faces doze after half a day idle; a minute-old clock is fine for that.
+  const now = Date.now();
   const newBotLabel = gt`New bot`;
   const routeKey = routeThreadRef === null ? null : scopedThreadKey(routeThreadRef);
+  const presenceOf = (thread: Thread) =>
+    threadPresence(
+      thread,
+      resolveThreadLastVisitedAt(thread.lastVisitedAt, localVisits[threadKeyOf(thread)]),
+    );
+  const open = (thread: Thread) =>
+    void navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
+    });
+  const toggleCrew = (key: string) =>
+    setCollapsedCrews(
+      collapsedCrews.includes(key)
+        ? collapsedCrews.filter((collapsed) => collapsed !== key)
+        : [...collapsedCrews, key],
+    );
   return (
     <div className="mb-1">
       <div className="flex items-center pe-2">
@@ -93,24 +146,95 @@ export function SidebarBots({
       {expanded && bots.length > 0 ? (
         <SidebarMenu>
           {bots.map((bot) => {
-            const ref = scopeThreadRef(bot.environmentId, bot.id);
+            const key = threadKeyOf(bot);
+            const crew = crews.get(key) ?? [];
+            const own = presenceOf(bot);
+            const presence = urgentPresence([own, ...crew.map(presenceOf)]);
+            const running = crew.filter((thread) => presenceOf(thread) === "working").length;
+            const showsCrew = crew.length > 0 && !collapsedCrews.includes(key);
+            const status =
+              presence === "attention"
+                ? gt`Needs your answer`
+                : running > 0
+                  ? gt`${plural({ running }, { one: part`${{ running }} thread running`, other: part`${{ running }} threads running` })}`
+                  : own === "working"
+                    ? gt`Working`
+                    : null;
             return (
-              <SidebarMenuItem key={scopedThreadKey(ref)}>
-                <SidebarMenuButton
-                  isActive={routeKey === scopedThreadKey(ref)}
-                  onClick={() =>
-                    void navigate({
-                      to: "/$environmentId/$threadId",
-                      params: buildThreadRouteParams(ref),
-                    })
-                  }
-                >
-                  <BotAvatar seed={botAvatarSeed(bot)} />
-                  <span className="min-w-0 flex-1 truncate">{bot.title}</span>
-                  {bot.runtime?.activeRunId == null ? null : (
-                    <Spinner size="sm" className="shrink-0" />
-                  )}
-                </SidebarMenuButton>
+              <SidebarMenuItem key={key}>
+                <div className="flex min-w-0 items-center">
+                  <ThreadHoverCardTrigger
+                    card={<BotCard bot={bot} crew={crew} presenceOf={presenceOf} />}
+                    render={
+                      <SidebarMenuButton
+                        isActive={routeKey === key}
+                        size={status === null ? "default" : "lg"}
+                        className="min-w-0 flex-1"
+                        onClick={() => open(bot)}
+                      />
+                    }
+                  >
+                    <span className="relative shrink-0">
+                      <BotAvatar
+                        seed={botAvatarSeed(bot)}
+                        mood={moodOf(presence, lastActivityOf(bot), now)}
+                        className="size-6"
+                      />
+                      <span className="absolute -end-1 -bottom-0.5 flex">
+                        <BotPresenceBadge presence={presence} />
+                      </span>
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate" dir="auto">
+                        {bot.title}
+                      </span>
+                      {status === null ? null : (
+                        <span
+                          className={cn(
+                            "block truncate text-xs",
+                            presence === "attention"
+                              ? "text-warning-foreground"
+                              : "text-success-foreground",
+                          )}
+                        >
+                          {status}
+                        </span>
+                      )}
+                    </span>
+                  </ThreadHoverCardTrigger>
+                  {crew.length > 0 ? (
+                    <button
+                      type="button"
+                      aria-expanded={showsCrew}
+                      aria-label={gt`Threads ${{ name: bot.title }} is running`}
+                      onClick={() => toggleCrew(key)}
+                      className="me-2 flex h-4 shrink-0 cursor-pointer items-center gap-0.5 rounded-full bg-sidebar-control-surface px-1.5 text-2xs text-sidebar-muted-foreground tabular-nums outline-none hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    >
+                      {crew.length}
+                      <ChevronDownIcon
+                        className={cn("size-2.5 transition-transform", !showsCrew && "-rotate-90")}
+                      />
+                    </button>
+                  ) : null}
+                </div>
+                {showsCrew ? (
+                  <SidebarMenuSub>
+                    {crew.map((thread) => (
+                      <SidebarMenuSubItem key={threadKeyOf(thread)}>
+                        <SidebarMenuSubButton
+                          render={<button type="button" />}
+                          isActive={routeKey === threadKeyOf(thread)}
+                          onClick={() => open(thread)}
+                        >
+                          <span className="min-w-0 flex-1 truncate" dir="auto">
+                            {thread.title}
+                          </span>
+                          <BotPresenceBadge presence={presenceOf(thread)} />
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    ))}
+                  </SidebarMenuSub>
+                ) : null}
               </SidebarMenuItem>
             );
           })}
@@ -146,9 +270,19 @@ function NewBotForm({ onCreated }: { readonly onCreated: () => void }) {
   const { openScratchProject, scratchEnvironmentId } = useScratchProject();
   const environmentId = scratchEnvironmentId(usePrimaryEnvironmentId());
   const [name, setName] = useState("");
+  const [job, setJob] = useState("");
+  const [face, setFace] = useState(randomPixelFace);
+  const [starterId, setStarterId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const trimmed = name.trim();
   const canSave = !saving && environmentId !== null && trimmed.length > 0;
+
+  const startFrom = (starter: BotStarter | null) => {
+    setStarterId(starter?.id ?? null);
+    setName(starter?.name ?? "");
+    setJob(starter?.job ?? "");
+    if (starter !== null) setFace({ face: starter.face, color: starter.color });
+  };
 
   const createBot = async (environmentId: EnvironmentId) => {
     const project = await openScratchProject(environmentId, m(msg("Could not create the bot")));
@@ -179,11 +313,32 @@ function NewBotForm({ onCreated }: { readonly onCreated: () => void }) {
       },
     });
     if (created._tag === "Failure") throw squashAtomCommandFailure(created);
-    const tagged = await runAtomCommand(registry, threadEnvironment.setTag, {
-      environmentId,
-      input: { threadId, tag: BOT_THREAD_TAG, tagged: true },
-    });
-    if (tagged._tag === "Failure") throw squashAtomCommandFailure(tagged);
+    // Tagged before the job goes out, so its first turn already runs as a Bot.
+    for (const tag of [BOT_THREAD_TAG, `${BOT_AVATAR_TAG_PREFIX}${pixelFaceSeed(face)}`]) {
+      const tagged = await runAtomCommand(registry, threadEnvironment.setTag, {
+        environmentId,
+        input: { threadId, tag, tagged: true },
+      });
+      if (tagged._tag === "Failure") throw squashAtomCommandFailure(tagged);
+    }
+    if (job.trim().length > 0) {
+      const started = await runAtomCommand(registry, threadEnvironment.startTurn, {
+        environmentId,
+        input: {
+          threadId,
+          message: {
+            messageId: newMessageId(),
+            role: "user",
+            text: botJobMessage(job),
+            attachments: [],
+          },
+          modelSelection,
+          runtimeMode: defaultRuntimeMode,
+          interactionMode: "default",
+        },
+      });
+      if (started._tag === "Failure") throw squashAtomCommandFailure(started);
+    }
     return scopeThreadRef(environmentId, threadId);
   };
 
@@ -220,30 +375,80 @@ function NewBotForm({ onCreated }: { readonly onCreated: () => void }) {
         </DialogTitle>
       </DialogHeader>
       <DialogPanel>
-        <div className="grid gap-1.5">
-          <Label htmlFor="bot-name">
-            <T>Name</T>
-          </Label>
-          <Input
-            id="bot-name"
-            dir="auto"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder={gt`Scout`}
-            maxLength={BOT_NAME_MAX_LENGTH}
-            disabled={saving}
-            autoFocus
-          />
-          <p className="text-sm text-muted-foreground">
-            {environmentId === null ? (
-              <T>Connect an environment that allows No project threads to create a bot.</T>
-            ) : (
-              <T>
-                Tell it what you need. It finds the thread that fits and continues it, or starts a
-                new one, then reports back here.
-              </T>
-            )}
-          </p>
+        <div className="grid gap-4">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={gt`Start from`}>
+            <Button
+              type="button"
+              size="xs"
+              variant={starterId === null ? "secondary" : "outline"}
+              aria-pressed={starterId === null}
+              onClick={() => startFrom(null)}
+              disabled={saving}
+            >
+              <T>Blank</T>
+            </Button>
+            {BOT_STARTERS.map((starter) => (
+              <Button
+                key={starter.id}
+                type="button"
+                size="xs"
+                variant={starterId === starter.id ? "secondary" : "outline"}
+                aria-pressed={starterId === starter.id}
+                onClick={() => startFrom(starter)}
+                disabled={saving}
+              >
+                <BotAvatar
+                  seed={pixelFaceSeed({ face: starter.face, color: starter.color })}
+                  className="size-4"
+                />
+                {m(starter.label)}
+              </Button>
+            ))}
+          </div>
+          <div className="flex items-end gap-3">
+            <BotAvatar seed={pixelFaceSeed(face)} mood="awake" className="size-12" />
+            <div className="grid min-w-0 flex-1 gap-1.5">
+              <Label htmlFor="bot-name">
+                <T>Name</T>
+              </Label>
+              <Input
+                id="bot-name"
+                dir="auto"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder={gt`Scout`}
+                maxLength={BOT_NAME_MAX_LENGTH}
+                disabled={saving}
+                autoFocus
+              />
+            </div>
+          </div>
+          <FacePicker face={face} onChange={setFace} disabled={saving} />
+          <div className="grid gap-1.5">
+            <Label htmlFor="bot-job">
+              <T>Job</T>
+            </Label>
+            <Textarea
+              id="bot-job"
+              dir="auto"
+              value={job}
+              onChange={(event) => setJob(event.target.value)}
+              placeholder={gt`Optional. What it owns, and anything it should do on a schedule.`}
+              maxLength={BOT_JOB_MAX_LENGTH}
+              disabled={saving}
+              rows={3}
+            />
+            <p className="text-sm text-muted-foreground">
+              {environmentId === null ? (
+                <T>Connect an environment that allows No project threads to create a bot.</T>
+              ) : (
+                <T>
+                  Tell it what you need. It finds the thread that fits and continues it, or starts a
+                  new one, then reports back here.
+                </T>
+              )}
+            </p>
+          </div>
         </div>
       </DialogPanel>
       <DialogFooter>
@@ -255,5 +460,65 @@ function NewBotForm({ onCreated }: { readonly onCreated: () => void }) {
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+function FacePicker({
+  face,
+  onChange,
+  disabled,
+}: {
+  readonly face: { readonly face: string; readonly color: ProjectIconColor };
+  readonly onChange: (face: { readonly face: string; readonly color: ProjectIconColor }) => void;
+  readonly disabled: boolean;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <div className="grid gap-2">
+      <div className="grid grid-cols-9 gap-1" role="group" aria-label={gt`Face`}>
+        {FACES.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            aria-label={m(entry.label)}
+            aria-pressed={face.face === entry.id}
+            disabled={disabled}
+            onClick={() => onChange({ ...face, face: entry.id })}
+            className={cn(
+              "flex aspect-square cursor-pointer items-center justify-center rounded-md outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              face.face === entry.id && "bg-accent ring-1 ring-foreground/30",
+            )}
+          >
+            <BotAvatar
+              seed={pixelFaceSeed({ face: entry.id, color: face.color })}
+              className="size-6"
+            />
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap" role="group" aria-label={gt`Face color`}>
+        {PROJECT_ICON_COLORS.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-label={m(option.label)}
+            aria-pressed={face.color === option.value}
+            disabled={disabled}
+            className="flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            onClick={() => onChange({ ...face, color: option.value })}
+          >
+            <span
+              className={cn(
+                "size-3.5 rounded-full",
+                option.swatchClassName,
+                face.color === option.value &&
+                  "ring-2 ring-foreground/80 ring-offset-2 ring-offset-popover",
+              )}
+            />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

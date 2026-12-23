@@ -517,6 +517,68 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+/* Pixel Bot faces move one cell at a time on stepped keyframes, so they stay crisp and repaint
+   only at each step. */
+.bot-face-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+[data-bot-mood="asleep"] .bot-face-eyes {
+  transform: translateY(40%) scaleY(0.4);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-bot-mood="awake"] .bot-face-eyes {
+    animation: bot-face-blink 6s var(--bot-blink-delay, 0s) step-end infinite;
+  }
+
+  svg[data-bot-mood="working"] {
+    animation: bot-face-hop 1.12s step-end infinite;
+  }
+
+  svg[data-bot-mood="attention"] {
+    animation: bot-face-wave 2.4s step-end infinite;
+  }
+}
+
+@keyframes bot-face-blink {
+  0%,
+  96% {
+    transform: none;
+  }
+
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes bot-face-hop {
+  0% {
+    transform: none;
+  }
+
+  50% {
+    transform: translateY(-7.14%);
+  }
+}
+
+@keyframes bot-face-wave {
+  0%,
+  72% {
+    transform: none;
+  }
+
+  54%,
+  66% {
+    transform: translateX(7.14%);
+  }
+
+  60% {
+    transform: translateX(-7.14%);
+  }
+}
+
 /* Cut-off text runs in the direction of its first letter, so a right-to-left title keeps its
    opening words. A `dir` on the element or above it decides instead. Code and monospace text, such
    as paths and commands, stay left to right. Firefox needs an ellipsis for each side; the other

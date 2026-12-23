@@ -1,8 +1,13 @@
 import {
+  botCrewOf,
+  botCrewTag,
+  BOT_CREW_TAG_PREFIX,
   CommandId,
   isBotThread,
   MessageId,
   type OrchestrationV2DomainEvent,
+  type RunId,
+  type ThreadId,
   type OrchestrationV2Run,
   type OrchestrationV2AppThread,
 } from "@t3tools/contracts";
@@ -60,6 +65,20 @@ export function reviewedBotRun<
   return { first, latest };
 }
 
+/** Moves a thread to `botThreadId`'s crew: drops any other Bot's tag, then adds this one. */
+export function crewTagChanges(
+  thread: { readonly tags?: ReadonlyArray<string> | undefined },
+  botThreadId: string,
+): ReadonlyArray<{ readonly tag: string; readonly tagged: boolean }> {
+  if (botCrewOf(thread) === botThreadId) return [];
+  return [
+    ...(thread.tags ?? [])
+      .filter((tag) => tag.startsWith(BOT_CREW_TAG_PREFIX))
+      .map((tag) => ({ tag, tagged: false })),
+    { tag: botCrewTag(botThreadId), tagged: true },
+  ];
+}
+
 const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -105,13 +124,41 @@ const make = Effect.gen(function* () {
     });
   });
 
+  // Runs already checked for a Bot sender, so a run's many updates read its message once.
+  const crewChecked = new Set<string>();
+
+  // Tags a thread a Bot just gave work to, so clients list it under that Bot while it runs.
+  const tagCrew = Effect.fnUntraced(function* (threadId: ThreadId, runId: RunId) {
+    const key = `${threadId}:${runId}`;
+    if (crewChecked.has(key)) return;
+    if (crewChecked.size > 10_000) crewChecked.clear();
+    crewChecked.add(key);
+    const botThreadId = (yield* projections.getRunMessage(threadId, runId))?.senderThreadId;
+    if (botThreadId === undefined || botThreadId === threadId) return;
+    const bot = yield* projections.findThread(botThreadId);
+    if (bot === null || !isBotThread(bot)) return;
+    const thread = yield* projections.findThread(threadId);
+    if (thread === null || isBotThread(thread)) return;
+    const changes = crewTagChanges(thread, botThreadId);
+    for (const [index, change] of changes.entries())
+      yield* engine.dispatch({
+        type: "thread.tag.set",
+        commandId: CommandId.make(`server:bot-crew:${key}:${index}`),
+        threadId,
+        ...change,
+      });
+  });
+
   // A Bot routes work with t3_thread_send or t3_thread_launch, which stamp it as the sender.
   const handle: BotReportReactor["Service"]["handle"] = Effect.fnUntraced(
     function* (event) {
       if (event.type === "thread.visit-recorded") return yield* settleReviewed(event);
       if (event.type !== "run.updated") return;
       const run = event.payload;
+      if (run.status === "starting" || run.status === "running")
+        return yield* tagCrew(event.threadId, run.id);
       if (run.status !== "completed" && run.status !== "failed") return;
+      crewChecked.delete(`${event.threadId}:${run.id}`);
       const message = yield* projections.getRunMessage(event.threadId, run.id);
       const botThreadId = message?.senderThreadId;
       if (botThreadId === undefined || botThreadId === event.threadId) return;
