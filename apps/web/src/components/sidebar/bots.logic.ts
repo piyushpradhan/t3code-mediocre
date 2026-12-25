@@ -5,7 +5,11 @@ import {
   hasUnseenCompletion,
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import { botCrewOf, isListedThreadLineage, type OrchestrationV2TurnItem } from "@t3tools/contracts";
+import { botCrewOf } from "@t3tools/contracts/threadTags";
+import {
+  isListedThreadLineage,
+  type OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 
 type Thread = EnvironmentThreadShell;
 

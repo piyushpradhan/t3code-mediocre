@@ -1,6 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { botAvatarSeed } from "@t3tools/contracts";
+import { botAvatarSeed } from "@t3tools/contracts/threadTags";
 import { T, useGT } from "gt-react";
 import { ActivityIcon, MessageCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";

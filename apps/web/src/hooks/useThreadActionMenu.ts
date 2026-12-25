@@ -15,17 +15,17 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import {
-  AuthOrchestrationOperateScope,
   BOT_AVATAR_TAG_PREFIX,
   BOT_THREAD_TAG,
   botAvatarSeed,
   botAvatarTag,
   isBotThread,
-  type ScopedThreadRef,
-  type ThreadId,
-  type ContextMenuSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadTags";
 import { parsePixelFace, pixelFaceSeed, randomPixelFace } from "../components/sidebar/botFaces";
 import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";

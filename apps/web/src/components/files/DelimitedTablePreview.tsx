@@ -2,9 +2,9 @@
 import { lazy, Suspense } from "react";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
 
 import { px0Table } from "~/state/projects";

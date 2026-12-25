@@ -1,9 +1,7 @@
-import {
-  type EnvironmentId,
-  type ProjectId,
-  resolveEnvironmentMachineKind,
-  SourceControlProviderKind,
-} from "@t3tools/contracts";
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
+import { type EnvironmentId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import {
   getAddProjectInitialQuery,
   getCloneDestinationPath,

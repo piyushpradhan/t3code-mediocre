@@ -1,4 +1,4 @@
-import { VoiceReplyAvatar } from "@t3tools/contracts";
+import { VoiceReplyAvatar } from "@t3tools/contracts/ipc";
 import * as Schema from "effect/Schema";
 import { readLocalStorageValue, useLocalStorage } from "../hooks/useLocalStorage";
 import { createComposerImageThumbnail } from "../lib/imageCompression";

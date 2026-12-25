@@ -3,18 +3,17 @@ import {
   getEnvironmentSpokenReply,
   synthesizeEnvironmentSpeech,
 } from "@t3tools/client-runtime/voice-input";
+import { type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
-  type ThreadId,
   type EnvironmentSpeechSynthesisRequest,
   SpokenReplyError,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/speech";
 import * as Schema from "effect/Schema";
 import { getMessages, msg } from "gt-react";
 
 import { botAvatarPng } from "../components/sidebar/BotAvatar";
 import { toastManager } from "../components/ui/toast";
-import { botAvatarSeed, isBotThread } from "@t3tools/contracts";
+import { botAvatarSeed, isBotThread } from "@t3tools/contracts/threadTags";
 import { readThreadShell } from "../state/entities";
 import { readPreparedConnection } from "../state/session";
 import { unlockedAudioContext } from "../threadNotifications";

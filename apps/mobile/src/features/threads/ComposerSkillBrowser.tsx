@@ -1,7 +1,9 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, TextInput, View } from "react-native";
-import type { EnvironmentId, ServerProviderSkill } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import {
   dedupeProviderSkillsByName,
   isProviderSkillUserInvocable,

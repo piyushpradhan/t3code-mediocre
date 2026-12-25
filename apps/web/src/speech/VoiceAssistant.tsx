@@ -5,7 +5,8 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, KeybindingCommand } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
 import { useRouter } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, useState } from "react";

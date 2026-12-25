@@ -1,4 +1,5 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+/* oxlint-disable t3code/no-untranslated-copy -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ChevronDownIcon } from "lucide-react";
 
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";

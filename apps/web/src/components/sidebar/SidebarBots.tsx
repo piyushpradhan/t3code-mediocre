@@ -7,11 +7,11 @@ import {
   BOT_AVATAR_TAG_PREFIX,
   BOT_THREAD_TAG,
   botAvatarSeed,
-  DEFAULT_SERVER_SETTINGS,
-  type EnvironmentId,
-  type ProjectIconColor,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadTags";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type ScopedThreadRef } from "@t3tools/contracts/environment";
+import { type ProjectIconColor } from "@t3tools/contracts/project";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, msg, part, plural } from "gt-react";

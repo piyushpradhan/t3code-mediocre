@@ -1,5 +1,5 @@
 // Pixel faces and colors from Captains (github.com/SoulSniper-V2/captains), MIT, © 2026 SoulSniper-V2.
-import type { ProjectIconColor } from "@t3tools/contracts";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { msg } from "gt-react";
 
 interface Face {

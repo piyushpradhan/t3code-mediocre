@@ -1,5 +1,5 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { BOT_THREAD_TAG, botCrewTag } from "@t3tools/contracts";
+import { BOT_THREAD_TAG, botCrewTag } from "@t3tools/contracts/threadTags";
 import { describe, expect, it } from "vite-plus/test";
 
 import { FACES, parsePixelFace, pixelFaceSeed } from "./botFaces";

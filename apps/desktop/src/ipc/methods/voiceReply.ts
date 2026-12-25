@@ -3,7 +3,8 @@ import * as Electron from "electron";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { SPEECH_SYNTHESIS_MAX_CHARS, VoiceReplyAvatar } from "@t3tools/contracts";
+import { VoiceReplyAvatar } from "@t3tools/contracts/ipc";
+import { SPEECH_SYNTHESIS_MAX_CHARS } from "@t3tools/contracts/speech";
 
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";

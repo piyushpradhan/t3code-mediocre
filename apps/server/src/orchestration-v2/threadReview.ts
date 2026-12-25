@@ -1,4 +1,7 @@
-import type { OrchestrationV2AppThread, OrchestrationV2Run } from "@t3tools/contracts";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
 
 export function hasReviewedRun<R extends Pick<OrchestrationV2Run, "status" | "completedAt">>(
   thread: Pick<OrchestrationV2AppThread, "lastVisitedAt">,

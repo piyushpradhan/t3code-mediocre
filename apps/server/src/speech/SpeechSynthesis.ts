@@ -1,15 +1,14 @@
+import { isBotThread } from "@t3tools/contracts/threadTags";
+import { DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import { isProviderAvailable, isProviderTextGenerationCapable } from "@t3tools/contracts/server";
+import { type ServerSettingsError } from "@t3tools/contracts/settings";
+import { isSecretReference } from "@t3tools/contracts/settingsSecretValue";
 import {
   type EnvironmentSpeechSynthesisRequest,
   SPEECH_SYNTHESIS_MAX_CHARS,
   type SpokenReplyRequest,
-  DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-  isProviderAvailable,
-  isProviderTextGenerationCapable,
-  isSecretReference,
-  type ServerSettingsError,
   SpokenReplyError,
-  isBotThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/speech";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
 import { speakableText } from "@t3tools/shared/speech";
@@ -20,7 +19,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import { requireSettingsSecret } from "../secrets/settingsSecretValue.ts";

@@ -1,13 +1,11 @@
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
-import {
-  ProviderInstanceId,
-  RunId,
-  ServerProvider,
-  TextGenerationError,
-  ThreadId,
-  type ModelSelection,
-} from "@t3tools/contracts";
+import { RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import { type ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerProvider } from "@t3tools/contracts/server";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

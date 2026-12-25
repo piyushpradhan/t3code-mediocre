@@ -1,4 +1,4 @@
-import { ServerSuggestSkillsInput, ServerSuggestSkillsResult } from "@t3tools/contracts";
+import { ServerSuggestSkillsInput, ServerSuggestSkillsResult } from "@t3tools/contracts/rpc";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,8 @@ import * as Semaphore from "effect/Semaphore";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 type Reply = typeof ServerSuggestSkillsResult.Type;
 type Input = typeof ServerSuggestSkillsInput.Type;

@@ -1,6 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AuthOrchestrationOperateScope, botAvatarSeed, type RunId } from "@t3tools/contracts";
+import { botAvatarSeed } from "@t3tools/contracts/threadTags";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { type RunId } from "@t3tools/contracts/baseSchemas";
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 

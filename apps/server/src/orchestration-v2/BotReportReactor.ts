@@ -2,15 +2,14 @@ import {
   botCrewOf,
   botCrewTag,
   BOT_CREW_TAG_PREFIX,
-  CommandId,
   isBotThread,
-  MessageId,
+} from "@t3tools/contracts/threadTags";
+import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
   type OrchestrationV2DomainEvent,
-  type RunId,
-  type ThreadId,
   type OrchestrationV2Run,
   type OrchestrationV2AppThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

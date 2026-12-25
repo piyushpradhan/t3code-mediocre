@@ -1,6 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/models";
-import type { ResolvedKeybindingsConfig, RunId, ScopedThreadRef } from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { useGT } from "gt-react";
 import { ArrowUpIcon, MicIcon, MicOffIcon, RepeatIcon, SquareIcon, XIcon } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";

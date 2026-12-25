@@ -1,7 +1,8 @@
+/* oxlint-disable t3code/no-manual-memo, t3code/no-unreasoned-state-sync, t3code/no-raw-resize-observer -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
 import { useAtomValue } from "@effect/atom-react";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { type ReactNode, memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";

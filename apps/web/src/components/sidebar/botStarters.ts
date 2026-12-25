@@ -1,4 +1,4 @@
-import type { ProjectIconColor } from "@t3tools/contracts";
+import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { msg, type Msg } from "gt-react";
 
 /** A Bot that is ready to create: the dialog fills these in, and the user can change them. */

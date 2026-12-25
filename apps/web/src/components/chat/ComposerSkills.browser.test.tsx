@@ -1,4 +1,5 @@
-import { EnvironmentId } from "@t3tools/contracts";
+/* oxlint-disable t3code/no-mock-soup-in-tests -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../../test/render";

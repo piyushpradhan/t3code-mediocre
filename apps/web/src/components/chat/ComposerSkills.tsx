@@ -1,6 +1,8 @@
+/* oxlint-disable t3code/no-untranslated-copy, t3code/no-sparkles-icon -- fork-only code that predates these rules; fix when it is reworked or upstreamed */
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useState } from "react";
-import type { EnvironmentId, ServerProviderSkill } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import {
   dedupeProviderSkillsByName,
   isProviderSkillUserInvocable,

@@ -17,7 +17,7 @@ import {
   type Px0TreeInput,
   type Px0TableInput,
   type Px0TableResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/px0";
 import { Platform as HostProcessPlatform } from "@t3tools/shared/HostProcess";
 import * as Net from "@t3tools/shared/Net";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
@@ -31,7 +31,8 @@ import * as Ref from "effect/Ref";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const PX0_DEFAULT_BINARY = "px0";
 
