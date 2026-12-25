@@ -1,12 +1,15 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { botAvatarSeed } from "@t3tools/contracts/threadTags";
-import { T, useGT } from "gt-react";
-import { ActivityIcon, MessageCircleIcon } from "lucide-react";
+import { T, useGT, useMessages } from "gt-react";
+import { ActivityIcon, CalendarClockIcon, MessageCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useThreadVisibleTurnItems } from "~/state/entities";
+import { useEnvironmentQuery } from "~/state/query";
+import { serverEnvironment } from "~/state/server";
+import { ScheduledRelativeLabel } from "../settings/ScheduledRelativeLabel";
 import { BotAvatar } from "./BotAvatar";
 import { type BotActivity, type BotPresence, doingNow, previewText } from "./bots.logic";
 
@@ -67,6 +70,38 @@ const fact = (icon: ReactNode, text: ReactNode) => (
 );
 
 const CREW_SHOWN = 5;
+const ROUTINES_SHOWN = 3;
+
+/** The Bot's next scheduled runs, soonest first. */
+function BotRoutines({ bot }: { readonly bot: Thread }) {
+  const tasksQuery = useEnvironmentQuery(
+    serverEnvironment.scheduledTasksLive({ environmentId: bot.environmentId, input: {} }),
+    useMessages(),
+  );
+  const upcoming = (tasksQuery.data?.tasks ?? [])
+    .filter((task) => task.threadId === bot.id && task.enabled && task.nextRunAt !== null)
+    .toSorted((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!));
+  if (upcoming.length === 0) return null;
+  return (
+    <div className="grid gap-1 border-border/60 border-t pt-2">
+      {upcoming.slice(0, ROUTINES_SHOWN).map((task) => (
+        <div key={task.id}>
+          {fact(
+            <CalendarClockIcon className="size-3" />,
+            <span className="flex min-w-0 gap-1.5">
+              <span className="min-w-0 truncate" dir="auto">
+                {task.title}
+              </span>
+              <span className="shrink-0 text-muted-foreground">
+                <ScheduledRelativeLabel value={task.nextRunAt} />
+              </span>
+            </span>,
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** The hover card: what a Bot is doing, what it last said, and how its threads stand. */
 export function BotCard(props: {
@@ -114,6 +149,7 @@ export function BotCard(props: {
             : null}
         </div>
       ) : null}
+      <BotRoutines bot={bot} />
       {crew.length > 0 ? (
         <div className="grid gap-1 border-border/60 border-t pt-2">
           {crew.slice(0, CREW_SHOWN).map((thread) => (

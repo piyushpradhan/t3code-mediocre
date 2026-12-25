@@ -15,7 +15,7 @@ import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, msg, part, plural } from "gt-react";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { ChevronDownIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useContext, useState } from "react";
 import * as Schema from "effect/Schema";
 
@@ -41,6 +41,17 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import {
   SidebarMenu,
@@ -59,19 +70,30 @@ import { BotAvatar } from "./BotAvatar";
 import { BotCard, BotPresenceBadge } from "./BotCard";
 import { FACES, pixelFaceSeed, randomPixelFace } from "./botFaces";
 import { BOT_STARTERS, botJobMessage, type BotStarter } from "./botStarters";
-import { lastActivityOf, moodOf, threadPresence, urgentPresence } from "./bots.logic";
+import {
+  type BotPresence,
+  lastActivityOf,
+  moodOf,
+  threadKeyOf,
+  threadPresence,
+  urgentPresence,
+} from "./bots.logic";
 
 const BOTS_EXPANDED_KEY = "t3code:sidebar-bots-expanded:v1";
 const BOT_CREW_COLLAPSED_KEY = "t3code:sidebar-bot-crew-collapsed:v1";
+const HIDDEN_BOTS_KEY = "t3code:sidebar-hidden-bots:v1";
+const BOTS_LAYOUT_KEY = "t3code:sidebar-bots-layout:v1";
+const BOT_TILE_NAMES_KEY = "t3code:sidebar-bot-tile-names:v1";
 const BOT_NAME_MAX_LENGTH = 80;
 const BOT_JOB_MAX_LENGTH = 2000;
 
 type Thread = EnvironmentThreadShell;
 
-const CollapsedCrews = Schema.Array(Schema.String);
+const BotKeys = Schema.Array(Schema.String);
+const BotsLayout = Schema.Literals(["list", "tiles"]);
 
-const threadKeyOf = (thread: Thread) =>
-  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+/** Bots hidden from the sidebar on this device, by key. Their threads go back to Chats. */
+export const useHiddenBots = () => useLocalStorage(HIDDEN_BOTS_KEY, [], BotKeys);
 
 /** Standing conversations that route work to other threads; see BotReportReactor on the server. */
 export function SidebarBots({
@@ -87,11 +109,11 @@ export function SidebarBots({
   const gt = useGT();
   const navigate = useNavigate();
   const [expanded, setExpanded] = useLocalStorage(BOTS_EXPANDED_KEY, true, Schema.Boolean);
-  const [collapsedCrews, setCollapsedCrews] = useLocalStorage(
-    BOT_CREW_COLLAPSED_KEY,
-    [],
-    CollapsedCrews,
-  );
+  const [collapsedCrews, setCollapsedCrews] = useLocalStorage(BOT_CREW_COLLAPSED_KEY, [], BotKeys);
+  const [hidden, setHidden] = useHiddenBots();
+  const [layout, setLayout] = useLocalStorage(BOTS_LAYOUT_KEY, "list", BotsLayout);
+  const [tileNames, setTileNames] = useLocalStorage(BOT_TILE_NAMES_KEY, true, Schema.Boolean);
+  const shown = bots.filter((bot) => !hidden.includes(threadKeyOf(bot)));
   const [creating, setCreating] = useState(false);
   const localVisits = useUiStateStore((state) => state.threadLastVisitedAtById);
   // oxlint-disable-next-line react/purity -- Faces doze after half a day idle; a minute-old clock is fine for that.
@@ -114,6 +136,34 @@ export function SidebarBots({
         ? collapsedCrews.filter((collapsed) => collapsed !== key)
         : [...collapsedCrews, key],
     );
+  const viewOf = (bot: Thread) => {
+    const key = threadKeyOf(bot);
+    const crew = crews.get(key) ?? [];
+    const own = presenceOf(bot);
+    const presence = urgentPresence([own, ...crew.map(presenceOf)]);
+    const running = crew.filter((thread) => presenceOf(thread) === "working").length;
+    const status =
+      presence === "attention"
+        ? gt`Needs your answer`
+        : running > 0
+          ? gt`${plural({ running }, { one: part`${{ running }} thread running`, other: part`${{ running }} threads running` })}`
+          : own === "working"
+            ? gt`Working`
+            : null;
+    return { key, crew, presence, status };
+  };
+  const avatarOf = (bot: Thread, presence: BotPresence, className: string) => (
+    <span className="relative shrink-0">
+      <BotAvatar
+        seed={botAvatarSeed(bot)}
+        mood={moodOf(presence, lastActivityOf(bot), now)}
+        className={className}
+      />
+      <span className="absolute -end-1 -bottom-0.5 flex">
+        <BotPresenceBadge presence={presence} />
+      </span>
+    </span>
+  );
   return (
     <div className="mb-1">
       <div className="flex items-center pe-2">
@@ -122,12 +172,25 @@ export function SidebarBots({
           onClick={() => setExpanded(!expanded)}
           accessory={
             bots.length > 0 ? (
-              <span className="font-normal tabular-nums">{bots.length}</span>
+              <span className="font-normal tabular-nums">
+                {shown.length === bots.length ? bots.length : `${shown.length}/${bots.length}`}
+              </span>
             ) : undefined
           }
         >
           <T>Bots</T>
         </CollapsibleSectionHeader>
+        {bots.length > 0 ? (
+          <BotsViewMenu
+            bots={bots}
+            hidden={hidden}
+            onHiddenChange={setHidden}
+            layout={layout}
+            onLayoutChange={setLayout}
+            tileNames={tileNames}
+            onTileNamesChange={setTileNames}
+          />
+        ) : null}
         <SharedTooltipTrigger
           label={newBotLabel}
           render={
@@ -143,23 +206,11 @@ export function SidebarBots({
           <PlusIcon aria-hidden />
         </SharedTooltipTrigger>
       </div>
-      {expanded && bots.length > 0 ? (
+      {expanded && layout === "list" && shown.length > 0 ? (
         <SidebarMenu>
-          {bots.map((bot) => {
-            const key = threadKeyOf(bot);
-            const crew = crews.get(key) ?? [];
-            const own = presenceOf(bot);
-            const presence = urgentPresence([own, ...crew.map(presenceOf)]);
-            const running = crew.filter((thread) => presenceOf(thread) === "working").length;
+          {shown.map((bot) => {
+            const { key, crew, presence, status } = viewOf(bot);
             const showsCrew = crew.length > 0 && !collapsedCrews.includes(key);
-            const status =
-              presence === "attention"
-                ? gt`Needs your answer`
-                : running > 0
-                  ? gt`${plural({ running }, { one: part`${{ running }} thread running`, other: part`${{ running }} threads running` })}`
-                  : own === "working"
-                    ? gt`Working`
-                    : null;
             return (
               <SidebarMenuItem key={key}>
                 <div className="flex min-w-0 items-center">
@@ -174,16 +225,7 @@ export function SidebarBots({
                       />
                     }
                   >
-                    <span className="relative shrink-0">
-                      <BotAvatar
-                        seed={botAvatarSeed(bot)}
-                        mood={moodOf(presence, lastActivityOf(bot), now)}
-                        className="size-6"
-                      />
-                      <span className="absolute -end-1 -bottom-0.5 flex">
-                        <BotPresenceBadge presence={presence} />
-                      </span>
-                    </span>
+                    {avatarOf(bot, presence, "size-6")}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate" dir="auto">
                         {bot.title}
@@ -240,8 +282,154 @@ export function SidebarBots({
           })}
         </SidebarMenu>
       ) : null}
+      {expanded && layout === "tiles" && shown.length > 0 ? (
+        <>
+          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-1 px-2 pb-1">
+            {shown.map((bot) => {
+              const { key, crew, presence, status } = viewOf(bot);
+              return (
+                <li key={key} className="min-w-0">
+                  <ThreadHoverCardTrigger
+                    card={<BotCard bot={bot} crew={crew} presenceOf={presenceOf} />}
+                    render={
+                      <button
+                        type="button"
+                        aria-label={status === null ? bot.title : `${bot.title}, ${status}`}
+                        aria-current={routeKey === key ? "page" : undefined}
+                        onClick={() => open(bot)}
+                        className={cn(
+                          "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1.5 outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                          routeKey === key && "bg-sidebar-row-selected",
+                        )}
+                      />
+                    }
+                  >
+                    {avatarOf(bot, presence, "size-8")}
+                    {tileNames ? (
+                      <span
+                        className="w-full truncate text-center text-2xs text-sidebar-muted-foreground"
+                        dir="auto"
+                      >
+                        {bot.title}
+                      </span>
+                    ) : null}
+                  </ThreadHoverCardTrigger>
+                </li>
+              );
+            })}
+          </ul>
+          {shown.some((bot) => (crews.get(threadKeyOf(bot))?.length ?? 0) > 0) ? (
+            <SidebarMenu>
+              {shown.flatMap((bot) =>
+                (crews.get(threadKeyOf(bot)) ?? []).map((thread) => (
+                  <SidebarMenuItem key={threadKeyOf(thread)}>
+                    <SidebarMenuButton
+                      size="sm"
+                      isActive={routeKey === threadKeyOf(thread)}
+                      onClick={() => open(thread)}
+                    >
+                      <BotAvatar seed={botAvatarSeed(bot)} className="size-4" />
+                      <span className="min-w-0 flex-1 truncate" dir="auto">
+                        <span className="sr-only">{bot.title}: </span>
+                        {thread.title}
+                      </span>
+                      <BotPresenceBadge presence={presenceOf(thread)} />
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )),
+              )}
+            </SidebarMenu>
+          ) : null}
+        </>
+      ) : null}
       <NewBotDialog open={creating} onOpenChange={setCreating} />
     </div>
+  );
+}
+
+function BotsViewMenu(props: {
+  readonly bots: ReadonlyArray<Thread>;
+  readonly hidden: ReadonlyArray<string>;
+  readonly onHiddenChange: (hidden: ReadonlyArray<string>) => void;
+  readonly layout: "list" | "tiles";
+  readonly onLayoutChange: (layout: "list" | "tiles") => void;
+  readonly tileNames: boolean;
+  readonly onTileNamesChange: (tileNames: boolean) => void;
+}) {
+  const gt = useGT();
+  const label = gt`Bot view options`;
+  const botKeys = new Set(props.bots.map(threadKeyOf));
+  // Keys of deleted Bots drop out on the next change.
+  const setShown = (key: string, shown: boolean) =>
+    props.onHiddenChange(
+      shown
+        ? props.hidden.filter((hidden) => hidden !== key)
+        : [...props.hidden.filter((hidden) => botKeys.has(hidden)), key],
+    );
+  return (
+    <Menu>
+      <SharedTooltipTrigger
+        label={label}
+        render={
+          <MenuTrigger
+            render={<Button size="icon-xs" variant="ghost-muted" aria-label={label} />}
+          />
+        }
+      >
+        <SlidersHorizontalIcon aria-hidden />
+      </SharedTooltipTrigger>
+      <MenuPopup align="end" className="max-h-96">
+        <MenuGroup>
+          <MenuGroupLabel>
+            <T>Layout</T>
+          </MenuGroupLabel>
+          <MenuRadioGroup
+            value={props.layout}
+            onValueChange={(value) => props.onLayoutChange(value === "tiles" ? "tiles" : "list")}
+          >
+            <MenuRadioItem value="list">
+              <T>List</T>
+            </MenuRadioItem>
+            <MenuRadioItem value="tiles">
+              <T>Tiles</T>
+            </MenuRadioItem>
+          </MenuRadioGroup>
+          {props.layout === "tiles" ? (
+            <MenuCheckboxItem
+              checked={props.tileNames}
+              closeOnClick={false}
+              onCheckedChange={props.onTileNamesChange}
+            >
+              <T>Show names</T>
+            </MenuCheckboxItem>
+          ) : null}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuGroup>
+          <MenuGroupLabel>
+            <T>Show in sidebar</T>
+          </MenuGroupLabel>
+          {props.bots.map((bot) => {
+            const key = threadKeyOf(bot);
+            return (
+              <MenuCheckboxItem
+                key={key}
+                checked={!props.hidden.includes(key)}
+                closeOnClick={false}
+                onCheckedChange={(checked) => setShown(key, checked)}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <BotAvatar seed={botAvatarSeed(bot)} className="size-4" />
+                  <span className="min-w-0 truncate" dir="auto">
+                    {bot.title}
+                  </span>
+                </span>
+              </MenuCheckboxItem>
+            );
+          })}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
   );
 }
 

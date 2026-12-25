@@ -16,7 +16,7 @@ type Thread = EnvironmentThreadShell;
 export type BotPresence = "attention" | "working" | "unread" | "idle";
 export type BotMood = "awake" | "working" | "attention" | "asleep";
 
-const threadKeyOf = (thread: Pick<Thread, "environmentId" | "id">) =>
+export const threadKeyOf = (thread: Pick<Thread, "environmentId" | "id">) =>
   scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 
 /**

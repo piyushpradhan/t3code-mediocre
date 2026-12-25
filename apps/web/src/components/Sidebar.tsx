@@ -274,8 +274,8 @@ import {
   SidebarThreadGroup,
   useSidebarOutlines,
 } from "./sidebar/SidebarThreadGroup";
-import { SidebarBots } from "./sidebar/SidebarBots";
-import { botCrews } from "./sidebar/bots.logic";
+import { SidebarBots, useHiddenBots } from "./sidebar/SidebarBots";
+import { botCrews, threadKeyOf as botKeyOf } from "./sidebar/bots.logic";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -1246,8 +1246,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const botThreads = threads.filter((thread) => thread.archivedAt === null && isBotThread(thread));
+  const [hiddenBots] = useHiddenBots();
+  // A hidden Bot's threads go back to Chats.
   const botCrewsByKey = botCrews(
-    botThreads,
+    botThreads.filter((bot) => !hiddenBots.includes(botKeyOf(bot))),
     threads,
     // oxlint-disable-next-line react/purity -- A snooze that ends shows again on the next thread update; no clock tick re-renders the sidebar for it.
     new Date().toISOString(),
