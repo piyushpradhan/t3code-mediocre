@@ -546,10 +546,11 @@ const migrationEntries = [
     "SharedSessionSubagentIndexes",
     () => import("./Migrations/189_SharedSessionSubagentIndexes.ts"),
   ],
+  [190, "LaunchNotices", () => import("./Migrations/190_LaunchNotices.ts")],
   [
-    190,
+    191,
     "ProjectionProjectsProductMembers",
-    () => import("./Migrations/190_ProjectionProjectsProductMembers.ts"),
+    () => import("./Migrations/191_ProjectionProjectsProductMembers.ts"),
   ],
 ] as const;
 
@@ -637,7 +638,7 @@ type MigrationRow = { readonly id: number; readonly name: string };
 const forkProductMigrationIds = new Set([
   86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
   122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148, 150, 152,
-  155, 161, 162, 164, 165, 166, 168, 171, 172, 173, 174, 179, 183, 185,
+  155, 161, 162, 164, 165, 166, 168, 171, 172, 173, 174, 179, 183, 185, 190,
 ]);
 
 // A track switch is safe only when this build knows the recorded V2 history. Older
