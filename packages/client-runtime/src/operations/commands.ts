@@ -14,6 +14,7 @@ import {
   type RuntimeRequestId,
   type ThreadId,
   type GuestMessageId,
+  type GuestShareId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment, UploadChatAttachment } from "@t3tools/contracts/chatAttachment";
 import type { ThreadEnvMode } from "@t3tools/contracts/environment";
@@ -178,6 +179,7 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
   readonly worktreePath?: string | null;
   readonly regenerateTitle?: boolean;
   readonly linkedPullRequest?: ThreadLinkedPullRequest | null;
+  readonly expectedBranch?: string | null | undefined;
   /** Apply only while no message or run has landed on the thread. */
   readonly expectedEmpty?: boolean;
 }
@@ -670,13 +672,7 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
 });
 
 function simpleThreadCommand(
-  type:
-    | "thread.archive"
-    | "thread.unarchive"
-    | "thread.settle"
-    | "thread.pin"
-    | "thread.unpin"
-    | "thread.guest-share.close",
+  type: "thread.archive" | "thread.unarchive" | "thread.settle" | "thread.pin" | "thread.unpin",
   input: ThreadCommandInput,
 ) {
   return allocateCommandId(input).pipe(
@@ -695,11 +691,18 @@ export const deleteThread = Effect.fn("EnvironmentCommands.deleteThread")(functi
   });
 });
 
-export type CloseGuestShareInput = ThreadCommandInput;
+export interface CloseGuestShareInput extends ThreadCommandInput {
+  readonly shareId: GuestShareId;
+}
 export const closeGuestShare = Effect.fn("EnvironmentCommands.closeGuestShare")(function* (
   input: CloseGuestShareInput,
 ) {
-  return yield* simpleThreadCommand("thread.guest-share.close", input);
+  return yield* dispatch({
+    type: "thread.guest-share.close",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    shareId: input.shareId,
+  });
 });
 
 export interface ResolveGuestMessageInput extends ThreadCommandInput {
@@ -886,6 +889,7 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.branch === undefined ? {} : { branch: input.branch }),
         ...(input.worktreePath === undefined ? {} : { worktreePath: input.worktreePath }),
+        ...(input.expectedBranch === undefined ? {} : { expectedBranch: input.expectedBranch }),
         ...(input.expectedEmpty === true ? { expectedEmpty: true } : {}),
         ...(input.regenerateTitle === undefined ? {} : { regenerateTitle: input.regenerateTitle }),
         ...(input.linkedPullRequest === undefined

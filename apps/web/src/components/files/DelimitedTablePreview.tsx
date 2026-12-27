@@ -1,5 +1,4 @@
 /* oxlint-disable react/no-array-index-key -- Table rows and columns have stable positions and may contain identical values. */
-import { lazy, Suspense } from "react";
 import { useGT } from "gt-react";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -9,9 +8,9 @@ import { parseDelimitedPreview } from "@t3tools/shared/delimitedPreview";
 
 import { px0Table } from "~/state/projects";
 
-import { FileSurfaceLoading, FileSurfaceNotice } from "./fileSurfaceChrome";
+import { FileSurfaceNotice } from "./fileSurfaceChrome";
+import { LargeTextPreview } from "./LargeTextPreview";
 
-const LargeTextViewer = lazy(() => import("./LargeTextViewer"));
 export function DelimitedTablePreview(props: {
   readonly name: string;
   readonly text: string;
@@ -33,11 +32,7 @@ export function DelimitedTablePreview(props: {
       />
     );
   }
-  return (
-    <Suspense fallback={<FileSurfaceLoading />}>
-      <LargeTextViewer key={props.name} {...props} />
-    </Suspense>
-  );
+  return <LargeTextPreview key={props.name} {...props} />;
 }
 
 function WorkspaceTable(props: {

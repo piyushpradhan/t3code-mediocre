@@ -529,10 +529,27 @@ const migrationEntries = [
     "LatestAuthoredMessageIndex",
     () => import("./Migrations/184_LatestAuthoredMessageIndex.ts"),
   ],
+  [185, "FewerEventIndexWrites", () => import("./Migrations/185_FewerEventIndexWrites.ts")],
+  [186, "ResumingMessageIndex", () => import("./Migrations/186_ResumingMessageIndex.ts")],
   [
-    185,
+    187,
+    "RunningNativeSubagentIndex",
+    () => import("./Migrations/187_RunningNativeSubagentIndex.ts"),
+  ],
+  [
+    188,
+    "RefreshMultilineInlineCodeSearchText",
+    () => import("./Migrations/188_RefreshMultilineInlineCodeSearchText.ts"),
+  ],
+  [
+    189,
+    "SharedSessionSubagentIndexes",
+    () => import("./Migrations/189_SharedSessionSubagentIndexes.ts"),
+  ],
+  [
+    190,
     "ProjectionProjectsProductMembers",
-    () => import("./Migrations/185_ProjectionProjectsProductMembers.ts"),
+    () => import("./Migrations/190_ProjectionProjectsProductMembers.ts"),
   ],
 ] as const;
 
@@ -541,7 +558,7 @@ export const migrationManifest = migrationEntries.map(([id, name]) => [id, name]
 // Startup screens warn before steps that scan or rewrite every turn item, event, or message.
 const LONG_MIGRATION_IDS: ReadonlySet<number> = new Set([
   60, 62, 64, 66, 68, 69, 72, 73, 81, 82, 85, 86, 88, 92, 94, 95, 99, 130, 133, 134, 139, 149, 153,
-  161, 163, 165, 168, 181, 184,
+  161, 163, 165, 168, 181, 184, 185, 186, 188,
 ]);
 
 // The newest migration that can outlast the fixed 30-minute deadline of older service launchers on
@@ -620,7 +637,7 @@ type MigrationRow = { readonly id: number; readonly name: string };
 const forkProductMigrationIds = new Set([
   86, 92, 96, 97, 99, 100, 101, 102, 103, 104, 106, 108, 109, 111, 112, 116, 118, 119, 120, 121,
   122, 123, 125, 126, 127, 128, 130, 131, 132, 134, 135, 136, 137, 138, 142, 145, 148, 150, 152,
-  155, 161, 162, 164, 165, 166, 168, 171, 172, 173, 174, 179, 183,
+  155, 161, 162, 164, 165, 166, 168, 171, 172, 173, 174, 179, 183, 185,
 ]);
 
 // A track switch is safe only when this build knows the recorded V2 history. Older
@@ -760,7 +777,8 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   const executedMigrations: Array<readonly [id: number, name: string]> = [...previewMigrations];
   yield* Effect.gen(function* () {
     const prefetch =
-      latestRecordedId > 0 && pending.some(([id]) => id === 139 || id === 149 || id === 153)
+      latestRecordedId > 0 &&
+      pending.some(([id]) => id === 139 || id === 149 || id === 153 || id === 185)
         ? yield* migrationPrefetch()
         : undefined;
     for (const [index, [id, name]] of pending.entries()) {

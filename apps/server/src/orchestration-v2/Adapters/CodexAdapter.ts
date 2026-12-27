@@ -101,6 +101,7 @@ import {
   CodexSettings,
 } from "@t3tools/contracts/settings";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
+import { userTextOfExpandedCitations } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { trackAgentProcess, AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -560,6 +561,14 @@ function codexSkillMentionText(text: string): string {
 
 function mentionsCodexSkill(text: string, skillNames: ReadonlySet<string>): boolean {
   return text.matchAll(SKILL_MENTION_PATTERN).some((match) => skillNames.has(match[2] ?? ""));
+}
+
+/** A skill named only in a quoted reply is not invoked. Quotes are removed only after a match. */
+function steerInvokesCodexSkill(text: string, skillNames: ReadonlySet<string>): boolean {
+  return (
+    mentionsCodexSkill(text, skillNames) &&
+    mentionsCodexSkill(userTextOfExpandedCitations(text), skillNames)
+  );
 }
 
 const BACKGROUND_COMMAND_DETAIL_COMMAND_MAX_LENGTH = 200;
@@ -2672,7 +2681,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     }),
     needsOwnTurn: Effect.fn("CodexAdapter.needsOwnTurn")(function ({ text, providerThreadId }) {
       const skillNames = skillNamesByCwd.get(threadCwds.get(providerThreadId) ?? "");
-      return Effect.succeed(skillNames !== undefined && mentionsCodexSkill(text, skillNames));
+      return Effect.succeed(skillNames !== undefined && steerInvokesCodexSkill(text, skillNames));
     }),
     openSession: Effect.fn("CodexAdapter.openSession")(
       function* (input) {
@@ -2980,6 +2989,20 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         const activeTurns = yield* Ref.make(new Map<string, ActiveCodexTurnContext>());
         // Codex reports MCP startup on thread start, usually before the turn context exists.
         const pendingMcpStartup = new Map<string, Map<string, boolean | null>>();
+        // By native thread. An ended load stays until the next one, so late reports find it ended.
+        const mcpStartupLoads = new Map<string, McpProviderSessions.StartupLoad>();
+        /** The new load, or undefined when the thread already has a live one. */
+        const beginMcpStartupLoad = (nativeThreadId: string) => {
+          if (mcpStartupLoads.get(nativeThreadId)?.ended === false) return undefined;
+          const load: McpProviderSessions.StartupLoad = { ended: false };
+          mcpStartupLoads.set(nativeThreadId, load);
+          return load;
+        };
+        const endMcpStartupLoad = (nativeThreadId: string) => {
+          pendingMcpStartup.delete(nativeThreadId);
+          const load = mcpStartupLoads.get(nativeThreadId);
+          if (load !== undefined) load.ended = true;
+        };
         // By server name: the shared app-server signs a server in for every thread at once.
         const mcpSignIns = new Map<string, CodexMcpSignIn>();
         const turnTokenUsageByThread = new Map<string, CodexTurnTokenUsageState>();
@@ -3065,6 +3088,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           backgroundCompaction: boolean,
           hasT3Mcp: boolean,
         ) => {
+          beginMcpStartupLoad(id);
           const previous = loadedConfig.get(id);
           loadedConfig.set(id, {
             servers: new Set([...(previous?.servers ?? []), ...names.all]),
@@ -3192,6 +3216,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           scope,
           Effect.sync(() => {
             for (const thread of rootProviderThreads.values()) threadCwds.delete(thread.id);
+            for (const load of mcpStartupLoads.values()) load.ended = true;
           }),
         );
         const goalHolds = new Map<string, CodexGoalHold>();
@@ -3482,20 +3507,35 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           const threadId = root?.appThreadId ?? appThreadByNativeThread.get(nativeThreadId);
           if (threadId === undefined) return;
           pendingMcpStartup.delete(nativeThreadId);
+          const load = mcpStartupLoads.get(nativeThreadId);
           for (const [name, needsAuth] of failures) {
             if (needsAuth === null) {
-              yield* mcpSessions.reportStartup(threadId, adapterOptions.instanceId, name, null);
+              yield* mcpSessions.reportStartup(
+                threadId,
+                adapterOptions.instanceId,
+                name,
+                null,
+                undefined,
+                load,
+              );
               continue;
             }
             const signIn = needsAuth || (yield* gatewaySignInRequired(threadId, name));
             const providerThreadId =
               root?.id ??
               idAllocator.derive.providerThread({ driver: CODEX_PROVIDER, nativeThreadId });
-            yield* mcpSessions.reportStartup(threadId, adapterOptions.instanceId, name, {
-              // Codex splits config override keys on every dot.
-              canDisable: !name.includes("."),
-              ...(signIn ? { signIn: { threadId, providerThreadId } } : {}),
-            });
+            yield* mcpSessions.reportStartup(
+              threadId,
+              adapterOptions.instanceId,
+              name,
+              {
+                // Codex splits config override keys on every dot.
+                canDisable: !name.includes("."),
+                ...(signIn ? { signIn: { threadId, providerThreadId } } : {}),
+              },
+              yield* serverSettings.getSettings.pipe(Effect.orElseSucceed(() => undefined)),
+              load,
+            );
           }
         });
 
@@ -4935,7 +4975,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 nativeToolCallId: input.item.id,
                 prompt: "",
                 title: input.item.agentPath,
-                model: null,
+                model: input.item.model || null,
+                reasoningEffort: input.item.reasoningEffort,
                 ordinal,
                 emitInitialPrompt: false,
                 resumed,
@@ -6584,6 +6625,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             else startingMcpServers.set(payload.threadId, starting);
             yield* reportStartupPhase();
             if (CODEX_T3_MCP_SERVERS.has(payload.name)) return;
+            if (mcpStartupLoads.get(payload.threadId)?.ended) return;
+            beginMcpStartupLoad(payload.threadId);
             const pending =
               pendingMcpStartup.get(payload.threadId) ?? new Map<string, boolean | null>();
             if (payload.status !== "failed" && payload.status !== "ready") {
@@ -6924,6 +6967,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const closing = threadClosings.get(payload.threadId);
             threadClosings.delete(payload.threadId);
             loadedConfig.delete(payload.threadId);
+            endMcpStartupLoad(payload.threadId);
             const closedThread = rootProviderThreads.get(payload.threadId);
             if (closedThread !== undefined) threadCwds.delete(closedThread.id);
             yield* endOrphanTurn(payload.threadId);
@@ -9387,8 +9431,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           mcpServerNames: CodexMcpServerNames,
           params: Record<string, unknown> & ReturnType<typeof codexThreadRuntimeParams>,
         ) {
+          let startedLoad: McpProviderSessions.StartupLoad | undefined;
           const resume = Effect.acquireUseRelease(
-            Effect.sync(() => nativeResumesInFlight++),
+            Effect.sync(() => {
+              nativeResumesInFlight++;
+              // MCP startup is reported before the resume is answered.
+              startedLoad = beginMcpStartupLoad(threadId) ?? startedLoad;
+            }),
             () => client.raw.request("thread/resume", { threadId, ...params }),
             () =>
               Effect.suspend(() => {
@@ -9426,6 +9475,15 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 return Effect.fail(cause);
               },
             }),
+            // A required MCP server that fails to start fails the resume after its report. Without
+            // an answer from Codex the thread may still have loaded.
+            Effect.tapError((cause) =>
+              Effect.sync(() => {
+                if (cause._tag === "CodexAppServerRequestError" && startedLoad !== undefined) {
+                  startedLoad.ended = true;
+                }
+              }),
+            ),
             Effect.tap(() =>
               Effect.sync(() => {
                 archivedThreads.delete(threadId);
@@ -9473,8 +9531,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             if (status === "notLoaded" || (status === "notSubscribed" && pending === undefined)) {
               if (threadClosings.get(nativeThreadId) === closing) {
                 threadClosings.delete(nativeThreadId);
+                loadedConfig.delete(nativeThreadId);
+                endMcpStartupLoad(nativeThreadId);
               }
-              loadedConfig.delete(nativeThreadId);
               yield* Deferred.succeed(closing, undefined);
             }
             return closing;
@@ -10570,7 +10629,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               // Declining runs the message as the next turn.
               if (
                 turnInput.message.text.search(SKILL_MENTION_PATTERN) !== -1 &&
-                mentionsCodexSkill(
+                steerInvokesCodexSkill(
                   turnInput.message.text,
                   yield* readSkillNames(activeTurn.input.runtimePolicy.cwd, turnInput.message.text),
                 )
@@ -10717,6 +10776,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   archivedThreads.add(nativeThreadId);
                 }
                 loadedConfig.delete(nativeThreadId);
+                endMcpStartupLoad(nativeThreadId);
               } else {
                 const closing = yield* unsubscribeNativeThread(nativeThreadId);
                 if (unloadInput.awaitClosed === true) yield* Deferred.await(closing);
