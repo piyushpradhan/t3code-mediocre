@@ -1085,6 +1085,7 @@ function OpenCommandPaletteDialog(props: {
       entries: projectPickerEntries.filter(
         (entry) => entry.targetProject.productProjectIds == null,
       ),
+      searchScope: "group",
       isScratch: (project) =>
         isScratchProject(project, scratchWorkspaceRootFor(project.environmentId)),
       currentProjectKey: currentProjectEntry
@@ -1119,6 +1120,7 @@ function OpenCommandPaletteDialog(props: {
   );
   const productThreadItems = buildNewThreadInProjectItems({
     entries: projectPickerEntries.filter((entry) => entry.targetProject.productProjectIds != null),
+    searchScope: "group",
     isScratch: () => false,
     noProject: null,
     currentProjectKey:
